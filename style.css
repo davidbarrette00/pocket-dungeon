@@ -73,7 +73,7 @@ button.quiet{text-align:center;font-weight:600}
 .ty{display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:600;line-height:1;color:var(--c);white-space:nowrap}.ty img{width:16px;height:16px}
 .ty.res{color:var(--dim);font-weight:500}
 .bar{height:10px;border-radius:5px;background:#ffffff1c;overflow:hidden}.bar b{display:block;height:100%;border-radius:5px;background:var(--blood);transform-origin:left;transition:transform .22s ease-out}
-#foe .bar{grid-column:1/-1;height:4px}
+#foe .bar{grid-column:1/-1;height:4px}.mk{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;line-height:1.15;color:var(--gold)}.mk img{width:16px;height:16px}
 #toast{position:absolute;left:0;right:0;bottom:calc(var(--safe-b) + 212px);text-align:center;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 2px 0 #1a0f18,0 0 18px #1a0f18,0 0 6px #1a0f18}
 .paired #toast{bottom:calc(var(--safe-b) + 236px)}.paired #hint{bottom:calc(var(--safe-b) + 238px)}
 #toast.on{opacity:1}#toast b{display:block;font:400 38px/1 var(--pixel)}

@@ -1,4 +1,4 @@
-import { TYPES, TYPE, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, STANCES, MODES, sanctumCost } from './data.js';
+import { TYPES, TYPE, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, STANCES, MARK, MODES, sanctumCost } from './data.js';
 import * as G from './engine.js';
 import * as S from './sprites.js';
 import { createView, drawTitle, petSprite } from './view.js';
@@ -33,7 +33,7 @@ const wimg = (w, cls = '') => img(S.weapon(w.shape, TYPE[w.type].color, TYPE[w.t
 const glyph = (t, cls = '') => img(S.glyph(t, TYPE[t].color, TYPE[t].dark), cls);
 const num = (n, cls = '') => `<span class="num ${cls}">${n}</span>`;
 const sword = () => img(S.weapon('sword', TYPE.steel.color, TYPE.steel.dark), 'ic');
-const ICONS = { might: sword, wrath: sword, vital: 'heart', vigor: 'heart', guard: 'shield', ward: 'shield', dodge: 'boot', crit: 'target', feast: 'meat', greed: 'gold', purse: 'gold', rhythm: 'note', flask: 'potion', arsenal: 'chest', fortune: 'star', insight: 'eye', phoenix: 'sun', whistle: () => img(petSprite('fox'), 'ic'), kin: () => img(petSprite('owl'), 'ic'), bond: () => img(petSprite(run?.pet?.k || 'wolf'), 'ic') };
+const ICONS = { might: sword, wrath: sword, vital: 'heart', vigor: 'heart', guard: 'shield', ward: 'shield', dodge: 'boot', crit: 'target', feast: 'meat', greed: 'gold', purse: 'gold', rhythm: 'note', flask: 'potion', arsenal: 'chest', fortune: 'star', insight: 'eye', phoenix: 'sun', hunter: 'target', quick: 'eye', whistle: () => img(petSprite('fox'), 'ic'), kin: () => img(petSprite('owl'), 'ic'), bond: () => img(petSprite(run?.pet?.k || 'wolf'), 'ic') };
 const icon = id => (TYPE[id] ? glyph(id, 'ic') : typeof ICONS[id] === 'function' ? ICONS[id]() : img(S.item(ICONS[id]), 'ic'));
 const view = createView($('board'));
 
@@ -119,7 +119,7 @@ $('options').addEventListener('click', e => {
 });
 function news(since, then) {
   const pic = k => (k === 'sword' ? sword() : img(COMPANIONS[k] ? petSprite(k) : S.item(k)));
-  sheet(`<div class="ttl"><h2>What's new</h2><p>Version ${RELEASE}</p></div><ul class="how">${NEWS.filter(n => n[0] > since).slice(-6).map(([, k, t]) => `<li>${pic(k)}<span>${t}</span></li>`).join('')}</ul><button class="main stick" data-a="ok">Got it</button>`, then);
+  sheet(`<div class="ttl"><h2>What's new</h2><p>Version ${RELEASE}</p></div><ul class="how">${NEWS.filter(n => n[0] > since).slice(-7).map(([, k, t]) => `<li>${pic(k)}<span>${t}</span></li>`).join('')}</ul><button class="main stick" data-a="ok">Got it</button>`, then);
 }
 function help(then) {
   seenHelp = true; save();
@@ -127,6 +127,7 @@ function help(then) {
   sheet(`<h2>How to play</h2><ul class="how">` +
     li(img(S.creature('hero')), '<b>Swipe</b> to step or strike. <b>Tap</b> a tile to walk there. Tap yourself to wait. Foes move only when you do.') +
     li(glyph('frost'), 'The mark by a foe is its <b>weakness</b>. You always strike with the best weapon you carry for that foe.') +
+    li(img(S.item('target')), '<b>Shoot first, then close in.</b> A hit from range marks a foe, up to twice. Your next close strike uses the marks for far more damage. With two marks you leap at it and knock it back.') +
     li(img(S.item('note')), 'Every strike builds <b>flow</b>, twice as fast on a weakness. When it is full, your next strike is a <b>Surge</b>: all your weapons hit at once.') +
     li(img(petSprite('wolf')), 'Open a cage to free a <b>companion</b>. It fights by itself. Tap its picture to switch between <b>attack</b> and <b>defend</b>. If it dies, it is gone for good.') +
     li('<span class="sq"></span>', '<b>Red tiles</b> are about to be hit. Step off, or freeze the attacker with Frost.') +
@@ -177,7 +178,12 @@ function hud() {
   }).join('');
   const f = run.foes.filter(f => f.awake && G.visible(run, f.x, f.y)).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
   const tag = (t, res) => (t ? `<span class="ty${res ? ' res' : ''}" style="--c:${TYPE[t].color}">${glyph(t)}${res ? 'Resists' : 'Weak to'} ${TYPE[t].name}</span>` : '');
-  $('foe').innerHTML = f ? `<strong>${f.elite ? 'Elite ' : ''}${FOES[f.k].name}</strong>${num(f.hp)}<div class="bar"><b style="transform:scaleX(${f.hp / f.mhp})"></b></div>${tag(f.weak)}${tag(f.res, true)}` : '';
+  const marked = f => {
+    if (f.mark < MARK.max) return 'Marked. Close strikes hit harder';
+    const hit = G.DIRS.map(d => G.plan(run, ...d)).find(p => p?.foes[0] === f);
+    return hit?.leap ? 'Marked twice. Swipe at it to leap in' : Math.abs(f.x - h.x) + Math.abs(f.y - h.y) === 1 ? 'Marked twice. Strike to finish it' : `Marked twice. Leap in from ${MARK.leap} tiles`;
+  };
+  $('foe').innerHTML = f ? `<strong>${f.elite ? 'Elite ' : ''}${FOES[f.k].name}</strong>${num(f.hp)}<div class="bar"><b style="transform:scaleX(${f.hp / f.mhp})"></b></div>${tag(f.weak)}${tag(f.res, true)}${f.mark ? `<span class="mk">${img(S.item('target'))}${marked(f)}</span>` : ''}` : '';
 }
 // Aiming a thrown item: the first tap on it suggests a spot, the second throws.
 let aim = null;
@@ -336,7 +342,7 @@ stage.addEventListener('pointerup', e => {
   if (aim) { const { i, id } = aim; setAim(null); hud(); if (G.canAim(run, id, c.x, c.y)) doAct({ t: 'item', i, ...c }); return; }
   if (!dx && !dy) return void doAct({ t: 'wait' });
   const dir = [Math.sign(dx), Math.sign(dy)], foe = G.foeAt(run, c.x, c.y);
-  if ((!dx || !dy) && foe && G.bestStrike(run, ...dir)?.foes.includes(foe)) return void doAct({ t: 'move', dx: dir[0], dy: dir[1] });
+  if ((!dx || !dy) && foe && G.plan(run, ...dir)?.foes.includes(foe)) return void doAct({ t: 'move', dx: dir[0], dy: dir[1] });
   walkTo(c.x, c.y);
 });
 stage.addEventListener('pointercancel', () => { touch = null; });

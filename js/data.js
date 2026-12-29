@@ -47,7 +47,14 @@ export const AFFIX = {
   opener: { name: 'Ambusher', desc: '+40% damage to unhurt foes' },
   gilded: { name: 'Gilded', desc: 'Kills drop 3 extra gold' },
   lucid: { name: 'Lucid', desc: 'Builds 1 extra flow per strike' },
+  hunting: { name: 'Hunting', desc: '+30% damage from range', range: true },
+  duelling: { name: 'Duelling', desc: 'Marks add 25% more to its strikes', range: false },
 };
+
+// Shoot first, then close in. A hit from 2 or more tiles away marks a foe, and the next strike on it
+// from right beside it uses the marks up. bonus: extra damage per mark, leap: how far off a fully
+// marked foe may be to jump at it, push: tiles it is knocked back, close: power of far-reaching weapons up close
+export const MARK = { max: 2, bonus: 0.5, leap: 3, push: 2, far: 3, close: 0.75 };
 
 export const BIOMES = [
   { name: 'The Bone Cellar', foes: ['rat', 'bat', 'skeleton', 'slime'], boss: 'king',
@@ -132,6 +139,8 @@ export const BOONS = {
   greed: { name: 'Greed', desc: '+25% gold found' },
   rhythm: { name: 'Rhythm', desc: 'A Surge takes 1 less flow to charge' },
   flask: { name: 'Field Medic', desc: 'Potions and bandages heal 30% more' },
+  hunter: { name: 'Headhunter', desc: 'Each mark adds 20% more to a close strike', range: true },
+  quick: { name: 'Quick Draw', desc: 'After a finisher, your next shot marks twice', range: true, once: true },
   bond: { name: 'Bond', desc: '+30% companion health and damage' },
   steel: { name: 'Steel Adept', desc: '+25% Steel damage', type: 'steel' },
   fire: { name: 'Fire Adept', desc: '+25% Fire damage', type: 'fire' },

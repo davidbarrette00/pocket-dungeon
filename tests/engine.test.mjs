@@ -195,3 +195,36 @@ test('the release has something to say, and the service worker carries its numbe
   assert.ok(NEWS.some(n => n[0] === RELEASE)); assert.ok(NEWS.every((n, i) => !i || n[0] >= NEWS[i - 1][0]));
   assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), new RegExp(`RELEASE = ${RELEASE};`));
 });
+const ranger = (foe, slots = ['steel', 'fire']) => { // a sword and an Ember Wand
+  const r = duel('steel', foe); if (slots.includes('fire')) r.slots.fire = { type: 'fire', shape: 'wand', rar: 0, ilvl: 1, plus: 0, affixes: [] };
+  if (!slots.includes('steel')) r.slots.steel = null; return r;
+};
+const swipe = r => G.act(r, { t: 'move', dx: 1, dy: 0 }), still = { ice: 9, dmg: 0 };
+test('hits from range mark a foe twice at most, and the hero then draws a close weapon', () => {
+  const r = ranger({ x: 9, ...still }); swipe(r); assert.equal(r.active, 'fire'); assert.equal(r.foes[0].mark, 1); assert.equal(r.hero.x, 5);
+  swipe(r); assert.equal(r.foes[0].mark, 2); assert.ok(!G.plan(r, 1, 0).leap, 'four tiles is too far to leap'); swipe(r); assert.equal(r.foes[0].mark, 2);
+  const c = ranger({ x: 6, ...still }); swipe(c); assert.equal(c.active, 'steel'); assert.ok(!c.foes[0].mark);
+});
+test('a swipe at a fully marked foe leaps in, uses the marks and knocks it back', () => {
+  const r = ranger({ x: 8, mark: 2, ...still }); assert.equal(r.hero.x, 5); assert.deepEqual(G.plan(r, 1, 0).leap, { x: 7, y: 5 });
+  const ev = swipe(r); assert.equal(r.hero.x, 7); assert.equal(ev.find(e => e.e === 'swing').type, 'steel'); assert.equal(r.active, 'fire', 'the wand is back in hand once the foe is thrown back'); assert.ok(ev.some(e => e.e === 'finish')); assert.equal(r.foes[0].mark, 0); assert.equal(r.foes[0].x, 10);
+  const walk = ranger({ x: 8, mark: 2, ...still }); G.act(walk, { t: 'move', dx: 1, dy: 0, walk: true }); assert.equal(walk.hero.x, 6, 'walking never leaps');
+});
+test('marks add damage, one more per mark', () => {
+  const hit = mark => { let sum = 0; for (let s = 1; s < 80; s++) { const r = ranger({ x: 6, mark, ...still }, ['steel']); r.rng = s; swipe(r); sum += 400 - r.foes[0].hp; } return sum; };
+  const [a, b, c] = [0, 1, 2].map(hit); assert.ok(Math.abs(b / a - 1.5) < 0.12 && Math.abs(c / a - 2) < 0.12, `${b / a} ${c / a}`);
+});
+test('no leap onto a marked tile, over a companion or onto the stairs, and bosses are not knocked back', () => {
+  const hot = ranger({ x: 8, mark: 2, wind: { cells: [[7, 5]], mul: 1 }, ...still }); assert.ok(!G.plan(hot, 1, 0).leap);
+  const pal = ranger({ x: 8, mark: 2, ...still }); pal.pet = { k: 'wolf', lvl: 1, extra: 0, hp: 9, cd: 0, x: 6, y: 5 }; assert.ok(!G.plan(pal, 1, 0).leap);
+  const st = ranger({ x: 8, mark: 2, ...still }); st.props = [{ kind: 'stairs', x: 7, y: 5 }]; assert.ok(!G.plan(st, 1, 0).leap);
+  const b = ranger({ x: 6, mark: 2, k: 'king', ...still }); swipe(b); assert.equal(b.foes[0].x, 6); assert.equal(b.foes[0].mark, 0);
+  const wall = ranger({ x: 6, mark: 2, ...still, ice: 0 }); wall.map = wall.map.split('').map((c, i) => (i % G.W === 7 ? '#' : c)).join(''); wall.foes[0].dmg = 50; const ev = swipe(wall); assert.ok(ev.some(e => e.e === 'push' && e.slam)); assert.ok(!ev.some(e => e.e === 'ouch'), 'stunned by the wall');
+});
+test('every run finds something to shoot with on the first floor', () => {
+  for (let s = 0; s < 80; s++) {
+    const r = fresh(s), c = r.props.find(p => p.kind === 'chest'); r.foes = []; r.queue = [];
+    const [dx, dy] = G.DIRS.find(([x, y]) => G.open(r, c.x + x, c.y + y)); r.props = [c]; Object.assign(r.hero, { x: c.x + dx, y: c.y + dy });
+    G.act(r, { t: 'move', dx: -dx, dy: -dy }); assert.equal(r.queue[0].kind, 'loot'); assert.ok(G.isRanged(r.queue[0].weapon), `seed ${s}`);
+  }
+});

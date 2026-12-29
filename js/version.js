@@ -1,5 +1,5 @@
 // Raise RELEASE with every push that goes live, and say in NEWS what a player will notice.
-export const RELEASE = 6;
+export const RELEASE = 7;
 // [release, icon, text]: shown once after an update, only what is new since the last one played
 export const NEWS = [
   [3, 'sword', 'The hero now strikes with the best weapon for each foe. There is no need to switch by hand.'],
@@ -8,4 +8,5 @@ export const NEWS = [
   [4, 'stone', 'Spend moonstones under Upgrades in the main menu. Options has the difficulty.'],
   [5, 'wolf', 'Free companions from cages. Tap their picture to switch between attack and defend.'],
   [6, 'gear', 'The game now updates itself whenever you come back to it.'],
+  [7, 'target', 'Shoot first, then close in. Hits from range mark a foe, up to twice. Swipe at a foe with two marks to leap in, hit far harder and knock it back. Every run now finds a wand or javelin early.'],
 ];

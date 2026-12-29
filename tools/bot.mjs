@@ -45,7 +45,7 @@ export function decide(run) {
     if ((hits.length > 1 || hits.some(f => FOES[f.k].boss || f.elite)) && !(id === 'acid' && hits.some(f => f.acid))) return item(id, at);
   }
   if (has('smoke') >= 0 && near.length > 1 && h.hp < h.mhp * 0.5) return item('smoke');
-  const best = G.DIRS.map(([dx, dy]) => ({ dx, dy, s: G.bestStrike(run, dx, dy)?.score || 0 })).sort((a, b) => b.s - a.s)[0];
+  const best = G.DIRS.map(([dx, dy]) => ({ dx, dy, s: G.plan(run, dx, dy)?.score || 0 })).sort((a, b) => b.s - a.s)[0];
   if (best.s) return { t: 'move', dx: best.dx, dy: best.dy };
   const go = p => { const s = p && G.pathStep(run, p.x, p.y); return s && { t: 'move', dx: s[0], dy: s[1], walk: true }; };
   const d = G.distances(run, h), by = (a, b) => d[I(a.x, a.y)] - d[I(b.x, b.y)];

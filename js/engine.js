@@ -1,5 +1,5 @@
 // Pure rules: no DOM, no timers. A run is plain JSON, so it can be saved at any moment.
-import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, ITEMS, BAG, UTILITIES, COMPANIONS, STANCES, MODES, HERO_HP, sanctumCost } from './data.js';
+import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, ITEMS, BAG, UTILITIES, COMPANIONS, STANCES, MARK, MODES, HERO_HP, sanctumCost } from './data.js';
 
 export const W = 17, H = 21;
 export const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -52,14 +52,15 @@ export function bank(p, run) {
 }
 
 // ---------- weapons ----------
-export function makeWeapon(run, type, floor, luck = 0) {
-  const shape = pick(run, SHAPES[type]);
+export function makeWeapon(run, type, floor, luck = 0, ranged = false) {
+  const shape = pick(run, SHAPES[type].filter(s => !ranged || s.reach >= MARK.far));
   const r = rnd(run) + luck * 0.05 + floor * 0.012;
   const rar = r > 1.0 ? 3 : r > 0.82 ? 2 : r > 0.5 ? 1 : 0;
-  const affixes = shuffle(run, Object.keys(AFFIX)).slice(0, RARITY[rar].affixes);
+  const affixes = shuffle(run, Object.keys(AFFIX).filter(a => AFFIX[a].range === undefined || AFFIX[a].range === (shape.reach >= MARK.far))).slice(0, RARITY[rar].affixes);
   return { type, shape: shape.id, rar, ilvl: floor, plus: 0, affixes };
 }
 export const shapeOf = w => SHAPES[w.type].find(s => s.id === w.shape);
+export const isRanged = w => shapeOf(w).reach >= MARK.far;
 export const power = w => shapeOf(w).p * RARITY[w.rar].mul * (1 + 0.15 * (w.ilvl - 1 + w.plus));
 export const shownPower = w => Math.round(power(w) * 2);
 export function weaponName(w) {
@@ -68,7 +69,7 @@ export function weaponName(w) {
 }
 export function weaponTraits(w) {
   const s = shapeOf(w), t = [];
-  if (s.reach) t.push(`Reaches ${s.reach} tiles`);
+  if (s.reach) t.push(`Reaches ${s.reach} tiles${isRanged(w) ? ', weaker up close' : ''}`);
   if (s.pierce) t.push('Pierces the whole line');
   if (s.sweep) t.push('Hits everyone around you');
   if (s.crit) t.push(`+${Math.round(s.crit * 100)}% crit chance`);
@@ -130,8 +131,8 @@ export const biome = run => BIOMES[Math.floor((run.floor - 1) / 3)];
 export const isBossFloor = run => run.floor % 3 === 0;
 export const xpNeed = lvl => 9 + lvl * 7;
 const boon = (run, id) => run.boons[id] || 0;
-const hpScale = run => (1 + 0.65 * (run.floor - 1)) * (1 + 0.3 * run.tier);
-const dmgScale = run => (1 + 0.48 * (run.floor - 1)) * (1 + 0.22 * run.tier);
+const hpScale = run => (1 + 0.6 * (run.floor - 1)) * (1 + 0.3 * run.tier);
+const dmgScale = run => (1 + 0.44 * (run.floor - 1)) * (1 + 0.22 * run.tier);
 
 export function stats(run) {
   const b = id => boon(run, id);
@@ -293,12 +294,17 @@ export function targets(run, dx, dy, type) {
 export const matchup = (f, type) => (f.weak === type ? 1.6 : f.res === type && !f.acid ? 0.55 : 1) * (f.acid ? 1.3 : 1);
 const critChance = (run, w, st) => st.crit + (w.type === 'steel' ? 0.15 : 0) + (shapeOf(w).crit || 0) + (w.affixes.includes('keen') ? 0.15 : 0);
 
+// How much distance and marks change a blow.
+const beside = (run, f) => cheb(f, run.hero) === 1;
+export const markBonus = (run, w) => MARK.bonus + 0.2 * boon(run, 'hunter') + (w?.affixes.includes('duelling') ? 0.25 : 0);
+const spacing = (run, w, f) => (beside(run, f) ? (isRanged(w) ? MARK.close : 1) * (1 + (f.mark || 0) * markBonus(run, w)) : w.affixes.includes('hunting') ? 1.3 : 1);
+
 // Roughly how much good a weapon would do, so the hero can reach for the best one.
 function worth(run, type, foes) {
   const w = run.slots[type], s = shapeOf(w), st = stats(run), one = power(w) * st.might * st.type(type) * (1 + 0.8 * critChance(run, w, st));
   let sum = 0;
   for (const f of foes) {
-    let d = one * matchup(f, type);
+    let d = one * matchup(f, type) * spacing(run, w, f);
     if (w.affixes.includes('brutal') && f.hp < f.mhp / 2) d *= 1.35;
     if (w.affixes.includes('opener') && f.hp === f.mhp) d *= 1.4;
     if (type === 'fire' && !f.burn) d *= 1 + 0.4 * (s.status || 1);
@@ -319,9 +325,30 @@ export function bestStrike(run, dx, dy) {
   }
   return best;
 }
+// A fully marked foe a few tiles away can be jumped at, unless the way or the landing spot is bad.
+function leapAt(run, dx, dy) {
+  const h = run.hero;
+  for (let i = 1; i <= MARK.leap; i++) {
+    const x = h.x + dx * i, y = h.y + dy * i, f = foeAt(run, x, y);
+    if (f) {
+      const at = { x: x - dx, y: y - dy };
+      if (i === 1 || !f.awake || !(f.mark >= MARK.max) || propAt(run, at.x, at.y)?.kind === 'stairs') return null;
+      return run.foes.some(o => o.wind?.cells.some(c => c[0] === at.x && c[1] === at.y)) ? null : at;
+    }
+    if (!free(run, x, y)) return null;
+  }
+  return null;
+}
+// What a swipe in this direction does: a strike from here, or a leap followed by a strike.
+export function plan(run, dx, dy) {
+  const at = leapAt(run, dx, dy), h = run.hero, { x, y } = h;
+  if (!at) return bestStrike(run, dx, dy);
+  Object.assign(h, at); const hit = bestStrike(run, dx, dy); Object.assign(h, { x, y });
+  return hit && { ...hit, leap: at };
+}
 // Puts the right weapon in hand before the fight reaches the hero.
 export function ready(run) {
-  const here = DIRS.map(([dx, dy]) => bestStrike(run, dx, dy)).filter(Boolean).sort((a, b) => b.score - a.score)[0];
+  const here = DIRS.map(([dx, dy]) => plan(run, dx, dy)).filter(Boolean).sort((a, b) => b.score - a.score)[0];
   if (here) { run.active = here.type; return; }
   const f = run.foes.filter(f => f.awake && visible(run, f.x, f.y)).sort((a, b) => manh(a, run.hero) - manh(b, run.hero))[0];
   if (f) run.active = TYPES.filter(t => run.slots[t]).sort((a, b) => worth(run, b, [f]) - worth(run, a, [f]))[0];
@@ -333,7 +360,7 @@ function strike(run, { type, foes }, ev) {
   ev.push({ e: 'swing', type, x: main.x, y: main.y, reach: shapeOf(w).reach || 1, surge });
   const gain = (matchup(main, type) > 1 ? 2 : 1) + (w.affixes.includes('lucid') ? 1 : 0);
   run.flow = surge ? 0 : Math.min(flowMax(run), run.flow + gain);
-  blow(run, type, foes, surge ? FLOW.active : 1, ev);
+  blow(run, type, foes, surge ? FLOW.active : 1, ev, true);
   if (surge) {
     for (const t of TYPES) {
       if (t === type || !run.slots[t]) continue;
@@ -346,14 +373,16 @@ function strike(run, { type, foes }, ev) {
   } else if (surging(run)) ev.push({ e: 'flowfull' });
 }
 // One weapon landing on some foes, with its damage type's side effect.
-function blow(run, type, foes, mul, ev) {
+// own: the hero's own strike, which is what places and uses marks.
+function blow(run, type, foes, mul, ev, own = false) {
   const w = run.slots[type], s = shapeOf(w), st = stats(run), main = foes[0];
   const base = power(w) * st.might * st.type(type) * mul;
   const critP = critChance(run, w, st);
   let first = 0;
   for (const f of foes) {
     const crit = chance(run, critP), m = matchup(f, type);
-    let d = base * (0.9 + rnd(run) * 0.2) * m * (crit ? 1.8 : 1);
+    const near = beside(run, f), marks = own && near ? f.mark || 0 : 0;
+    let d = base * (0.9 + rnd(run) * 0.2) * m * (crit ? 1.8 : 1) * (own ? spacing(run, w, f) : 1);
     if (w.affixes.includes('brutal') && f.hp < f.mhp / 2) d *= 1.35;
     if (w.affixes.includes('opener') && f.hp === f.mhp) d *= 1.4;
     d = Math.max(1, Math.round(d)); first ||= d;
@@ -362,7 +391,11 @@ function blow(run, type, foes, mul, ev) {
       f.ice = 1; f.iceCd = FOES[f.k].boss ? 6 : 3; f.wind = null;
       ev.push({ e: 'freeze', x: f.x, y: f.y });
     }
+    if (marks) { f.mark = 0; if (marks >= MARK.max) { ev.push({ e: 'finish', x: f.x, y: f.y }); if (boon(run, 'quick')) run.quick = true; } }
     hurt(run, f, d, type, ev, { crit, weak: m > 1, res: m < 1 });
+    if (f.hp <= 0 || !own) continue;
+    if (marks >= MARK.max) push(run, f, ev);
+    if (!near) { f.mark = Math.min(MARK.max, (f.mark || 0) + (run.quick ? 2 : 1)); run.quick = false; ev.push({ e: 'mark', id: f.id, x: f.x, y: f.y, n: f.mark }); }
   }
   if (type === 'storm') {
     const near = run.foes.filter(f => f.hp > 0 && !foes.includes(f) && cheb(f, main) <= 2 && sees(run, main, f)).sort((a, b) => cheb(a, main) - cheb(b, main)).slice(0, 2);
@@ -372,6 +405,15 @@ function blow(run, type, foes, mul, ev) {
       hurt(run, f, Math.max(1, Math.round(first * (s.status ? 1 : 0.5) * (m < 1 ? m : 1))), 'storm', ev, { weak: m > 1, res: m < 1 });
     }
   }
+}
+// A finisher throws the foe back, which opens the distance again. Hitting something stuns it.
+function push(run, f, ev) {
+  const dx = Math.sign(f.x - run.hero.x), dy = Math.sign(f.y - run.hero.y);
+  if (FOES[f.k].boss || (dx && dy)) return;
+  let slam = false; f.wind = null;
+  for (let i = 0; i < (f.elite ? 1 : MARK.push) && !slam; i++) if (!step(run, f, f.x + dx, f.y + dy)) slam = true;
+  if (slam) f.stun = Math.max(f.stun || 0, 1);
+  ev.push({ e: 'push', id: f.id, x: f.x, y: f.y, slam });
 }
 function hurt(run, f, d, type, ev, more = {}) {
   if (f.hp <= 0) return;
@@ -411,7 +453,8 @@ function kill(run, f, type, ev) {
 function addGold(run, n, ev, at) { n = Math.round(n * stats(run).greed); run.gold += n; ev.push({ e: 'gold', n, x: at.x, y: at.y }); }
 function addStones(run, n, ev, at) { run.stones += n; ev.push({ e: 'stone', n, x: at.x, y: at.y }); }
 function rollBoons(run, n) {
-  const ids = Object.keys(BOONS).filter(id => (!BOONS[id].type || run.slots[id]) && !(id === 'rhythm' && flowMax(run) <= FLOW.min) && !(id === 'bond' && !run.pet));
+  const ids = Object.keys(BOONS).filter(id => (!BOONS[id].type || run.slots[id]) && !(id === 'rhythm' && flowMax(run) <= FLOW.min) && !(id === 'bond' && !run.pet)
+    && !(BOONS[id].range && !TYPES.some(t => run.slots[t] && isRanged(run.slots[t]))) && !(BOONS[id].once && run.boons[id]));
   return shuffle(run, ids).slice(0, n);
 }
 
@@ -664,9 +707,10 @@ function pickUp(run, ev) {
     gone(); ev.push({ e: 'chest' });
     addGold(run, ri(run, 4, 8) + run.floor, ev, p);
     if (chance(run, 0.12 + 0.02 * run.luck)) addStones(run, 1, ev, p);
-    const empty = TYPES.filter(t => !run.slots[t]);
-    const type = empty.length && (run.floor < 3 || chance(run, 0.65)) ? pick(run, empty) : pick(run, TYPES);
-    run.queue.push({ kind: 'loot', weapon: makeWeapon(run, type, run.floor + (p.fine ? 1 : 0), run.luck + (p.fine ? 5 : 0)) });
+    const empty = TYPES.filter(t => !run.slots[t]), far = TYPES.filter(t => SHAPES[t].some(s => s.reach >= MARK.far));
+    const wand = run.floor < 4 && !TYPES.some(t => run.slots[t] && isRanged(run.slots[t])); // every run gets something to shoot with early on
+    const type = wand ? pick(run, empty.some(t => far.includes(t)) ? empty.filter(t => far.includes(t)) : far) : empty.length && (run.floor < 3 || chance(run, 0.65)) ? pick(run, empty) : pick(run, TYPES);
+    run.queue.push({ kind: 'loot', weapon: makeWeapon(run, type, run.floor + (p.fine ? 1 : 0), run.luck + (p.fine ? 5 : 0), wand) });
   }
   if (p.kind === 'cage') { gone(); ev.push({ e: 'shrine' }); if (!run.met.includes(p.k)) run.met.push(p.k); run.lost = run.lost.filter(k => k !== p.k); run.queue.push({ kind: 'friend', k: p.k, x: p.x, y: p.y }); }
   if (p.kind === 'shrine') { gone(); ev.push({ e: 'shrine' }); run.queue.push({ kind: 'level', shrine: true, opts: rollBoons(run, 2) }); }
@@ -688,6 +732,12 @@ export function act(run, a) {
   }
   if (a.t === 'move') {
     // walk: step even if a foe further along is in reach
+    const jump = a.walk ? null : plan(run, a.dx, a.dy);
+    if (jump?.leap) {
+      ev.push({ e: 'leap', x0: h.x, y0: h.y, ...jump.leap }); Object.assign(h, jump.leap);
+      strike(run, jump, ev); if (run.phase === 'play') pickUp(run, ev); if (run.phase === 'play') endTurn(run, ev);
+      ready(run); return ev;
+    }
     const hit = bestStrike(run, a.dx, a.dy);
     if (hit && !(a.walk && open(run, h.x + a.dx, h.y + a.dy) && !foeAt(run, h.x + a.dx, h.y + a.dy))) { strike(run, hit, ev); endTurn(run, ev); ready(run); return ev; }
     const x = h.x + a.dx, y = h.y + a.dy;

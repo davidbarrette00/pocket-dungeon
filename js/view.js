@@ -1,10 +1,11 @@
 // Draws a run on a canvas and turns engine events into motion.
-import { TYPE, FOES, BIOMES } from './data.js';
+import { TYPE, FOES, BIOMES, MARK } from './data.js';
 import * as G from './engine.js';
 import * as S from './sprites.js';
 import { play } from './audio.js';
 
 const TINT = { ...TYPE, bomb: { color: '#ffb27a', dark: '#b94a22' }, acid: { color: '#b9e34b', dark: '#5b8a3a' } };
+const GOLD = '#ffd95a';
 export const petSprite = k => S.creature(k === 'golem' ? 'mossgolem' : k);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function createView(cv) {
@@ -50,6 +51,7 @@ export function createView(cv) {
     const ps = Array.from({ length: n }, () => ({ a: Math.random() * 6.28, v: (0.3 + Math.random()) * sp, c: colors[(Math.random() * colors.length) | 0], s: 1 + ((Math.random() * 2) | 0) }));
     add(delay, 420, k => { for (const p of ps) { g.globalAlpha = 1 - k; g.fillStyle = p.c; const q = 1 - (1 - k) ** 2; g.fillRect(snapPx((x + 0.5 + Math.cos(p.a) * p.v * q) * T - cam.x), snapPx((y + 0.5 + Math.sin(p.a) * p.v * q + k * k * 0.3) * T - cam.y), p.s * px, p.s * px); } });
   }
+  let held = { type: null, till: 0 };
   const snapPx = v => Math.round(v / px) * px;
   function tilesFx(cells, color, delay, life) {
     add(delay, life, k => { g.globalAlpha = (1 - k) * 0.8; g.fillStyle = color; for (const [x, y] of cells) { const i = k * T * 0.25; g.fillRect(x * T - cam.x + i, y * T - cam.y + i, T - 2 * i, T - 2 * i); } });
@@ -72,10 +74,18 @@ export function createView(cv) {
         play(e.surge ? 'surge' : e.type); const dx = Math.sign(e.x - h.x), dy = Math.sign(e.y - h.y);
         if (e.surge) float('Surge', h.x - dx, h.y + (dy < 0 ? 1.1 : -0.5), '#ffd95a', 0, 1.25);
         hero.lx = dx * 0.45; hero.ly = dy * 0.45; if (dx) hero.lean = dx;
-        const c = TYPE[e.type];
+        const c = TYPE[e.type]; held = { type: e.type, till: now + 380 };
         if (Math.abs(e.x - h.x) + Math.abs(e.y - h.y) > 1) bolt(h.x, h.y, e.x, e.y, c.color, 0);
         const a0 = Math.atan2(dy, dx) - 1.2;
         add(0, 170, k => { g.globalAlpha = 1 - k; g.strokeStyle = c.color; g.lineWidth = px * 2.5 * (1 - k * 0.6); g.beginPath(); g.arc((h.x + dx * 0.55 + 0.5) * T - cam.x, (h.y + dy * 0.55 + 0.5) * T - cam.y, T * 0.55, a0, a0 + 2.4 * Math.min(1, k * 2.4)); g.stroke(); });
+      } else if (e.e === 'leap') { // streaks along the way in
+        play('leap'); const spr = S.creature('hero'), n = Math.abs(e.x - e.x0) + Math.abs(e.y - e.y0);
+        for (let i = 0; i < n * 2; i++) { const X = e.x0 + ((e.x - e.x0) * i) / (n * 2), Y = e.y0 + ((e.y - e.y0) * i) / (n * 2); add(i * 18, 240, k => { g.globalAlpha = (1 - k) * 0.5; g.drawImage(spr, snapPx((X + 0.5) * T - cam.x) - (spr.width * px) / 2, snapPx((Y + 1) * T - cam.y) - spr.height * px, spr.width * px, spr.height * px); }); }
+        d += 70;
+      } else if (e.e === 'mark') { // rings close on the foe
+        play('mark', d); add(d, 260, k => { g.globalAlpha = 1 - k * 0.6; g.strokeStyle = GOLD; g.lineWidth = px * 2; g.beginPath(); g.arc((e.x + 0.5) * T - cam.x, (e.y + 0.5) * T - cam.y, T * (1.1 - k * 0.7), 0, 7); g.stroke(); });
+      } else if (e.e === 'finish') { play('finish'); float('Finisher', e.x, e.y - 0.75, GOLD, d, 1.05); burst(e.x, e.y, [GOLD, '#fff6d2', '#fff'], 22, d, 1.5); shake = Math.max(shake, 7);
+      } else if (e.e === 'push') { if (e.slam) { float('Stunned', e.x, e.y + 0.5, '#f3e6d0', d + 120, 0.75); burst(e.x, e.y, ['#c9b59f', '#fff'], 10, d + 90, 0.8); }
       } else if (e.e === 'surge') { // the next weapon in the volley
         d += 85; volley++;
         const c = TYPE[e.type], w = run.slots[e.type], a = volley * 2.1, spr = S.weapon(w.shape, c.color, c.dark);
@@ -172,6 +182,11 @@ export function createView(cv) {
     const i = S.glyph(type, TYPE[type].color, TYPE[type].dark, '#150c14'); g.drawImage(i, snapPx(X - 5 * px), snapPx(Y - 5 * px), i.width * px, i.height * px);
   }
 
+  function sight(X, Y) { // one mark
+    X = snapPx(X); Y = snapPx(Y);
+    for (const [o, c] of [[px, '#150c14'], [0, GOLD]]) { g.fillStyle = c; for (const [i, j, w, k] of [[2, 0, 1, 2], [2, 3, 1, 2], [0, 2, 2, 1], [3, 2, 2, 1]]) g.fillRect(X + i * px - o, Y + j * px - o, w * px + 2 * o, k * px + 2 * o); }
+  }
+
   let last = now;
   function frame(t) {
     requestAnimationFrame(frame);
@@ -202,8 +217,15 @@ export function createView(cv) {
       g.fillStyle = `rgba(226,38,52,${0.62 + beat * 0.12})`; g.fillRect(X + px, Y + px, T - 2 * px, T - 2 * px);
     }
     // what the hero can hit from here, in the colour of the weapon that will be used
-    const c = TYPE[run.active], reach = new Map();
-    if (!aim) for (const [dx, dy] of G.DIRS) { const hit = G.bestStrike(run, dx, dy); if (hit) for (const f of hit.foes) reach.set(f, TYPE[hit.type].color); }
+    const arm = now < held.till && run.slots[held.type] ? held.type : run.active, c = TYPE[arm], reach = new Map(); // the weapon just used stays in hand for a moment
+    if (!aim) for (const [dx, dy] of G.DIRS) {
+      const hit = G.plan(run, dx, dy); if (!hit) continue;
+      for (const f of hit.foes) reach.set(f, TYPE[hit.type].color);
+      if (hit.leap) { // the way in: dots to the tile the hero would land on
+        const n = Math.abs(hit.leap.x - h.x) + Math.abs(hit.leap.y - h.y); g.fillStyle = GOLD;
+        for (let i = 0; i < n * 3; i++) { const k = i + 1.5 + (calm ? 0 : (now / 260) % 1), q = 2 * px; if (k < n * 3 + 1) g.fillRect(snapPx((h.x + 0.5 + (dx * k) / 3) * T - cam.x) - px, snapPx((h.y + 0.62 + (dy * k) / 3) * T - cam.y) - px, q, q); }
+      }
+    }
     for (const [f, col] of reach) { const X = f.x * T - cam.x, Y = f.y * T - cam.y, q = 4 * px; g.fillStyle = col; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { g.fillRect(X + i * (T - q), Y + j * (T - px), q, px); g.fillRect(X + i * (T - px), Y + j * (T - q), px, q); } }
     for (const p of run.props) {
       if (!G.isSeen(run, p.x, p.y)) continue;
@@ -218,7 +240,7 @@ export function createView(cv) {
         const cx = (hero.x + 0.5) * T - cam.x, cy = (hero.y + 0.86) * T - cam.y; g.lineWidth = px * 1.5;
         ['steel', 'fire', 'frost', 'storm'].forEach((t, i) => { const a = (calm ? 0 : now / 420) + (i * Math.PI) / 2; g.strokeStyle = TYPE[t].color; g.beginPath(); g.ellipse(cx, cy, T * 0.52, T * 0.2, 0, a, a + 1.15); g.stroke(); });
       }
-      shadow(hero.x, hero.y); const X = hero.x + hero.lx, Y = hero.y + hero.ly, w = run.slots[run.active], fl = now - hero.flash;
+      shadow(hero.x, hero.y); const X = hero.x + hero.lx, Y = hero.y + hero.ly, w = run.slots[arm], fl = now - hero.flash;
       const bob = Math.hypot(h.x - hero.x, h.y - hero.y) > 0.08 ? -2 : beat > 0.4 ? -1 : 0;
       sprite(fl > 0 && fl < 110 ? S.flash('hero') : S.creature('hero'), X, Y, 1, bob, hero.lean < 0);
       if (w) sprite(S.weapon(w.shape, c.color, c.dark), X + 0.36 * hero.lean, Y - 0.1, 0.7, bob, hero.lean < 0);
@@ -254,6 +276,13 @@ export function createView(cv) {
       const bw = T * 0.72, bx = Math.round((x + 0.5) * T - cam.x - bw / 2 + 2 * px), by = Math.max(px * 3, r.Y - 3 * px);
       if (f.hp < f.mhp || boss) { g.fillStyle = '#150c14'; g.fillRect(bx - px, by - px, bw + 2 * px, 4 * px); g.fillStyle = '#d8433f'; g.fillRect(bx, by, Math.max(px, (bw * f.hp) / f.mhp), 2 * px); }
       if (f.weak) pip(bx - 2 * px, by + px, f.weak);
+      if (f.mark) { // one small sight per mark, and a closing reticle once it is fully marked
+        for (let i = 0; i < f.mark; i++) sight(bx + bw - px + i * 6 * px, by - 4 * px);
+        if (f.mark >= MARK.max) {
+          const z = T * (0.5 + (boss ? 0.28 : 0) + (calm ? 0 : Math.sin(now / 170) * 0.04)), X = snapPx((x + 0.5) * T - cam.x), Y = snapPx((y + 0.5 - (boss ? 0.25 : 0)) * T - cam.y), q = 5 * px;
+          for (const [w, c] of [[4 * px, '#150c14'], [2 * px, GOLD]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(X + i * z, Y + j * (z - q)); g.lineTo(X + i * z, Y + j * z); g.lineTo(X + i * (z - q), Y + j * z); } g.stroke(); }
+        }
+      }
     }
     if (!done && !petDone && h.y <= pet.y) { drawHero(); done = true; }
     if (!petDone) drawPet();
