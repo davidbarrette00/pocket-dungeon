@@ -115,7 +115,8 @@ export function createView(cv) {
         const dx = Math.sign(e.x - e.x0), dy = Math.sign(e.y - e.y0); pal.lx = dx * 0.4; pal.ly = dy * 0.4; if (dx) pal.lean = dx;
         if (Math.abs(e.x - e.x0) + Math.abs(e.y - e.y0) > 1) bolt(e.x0, e.y0, e.x, e.y, TYPE[e.type].color, d);
       } else if (e.e === 'petouch') { pal.flash = now + d; float('-' + e.n, e.x, e.y, '#ffb09a', d, 0.85); if (P) { P.lx = Math.sign(e.x - P.x) * 0.35; P.ly = Math.sign(e.y - P.y) * 0.35; }
-      } else if (e.e === 'petdown') { play('die'); burst(e.x, e.y, ['#bff5e4', '#fff', '#5fb8a6'], 22, d, 1.2); float('Knocked out', e.x, e.y - 0.4, '#bff5e4', d, 0.85);
+      } else if (e.e === 'petdown') { play('die'); burst(e.x, e.y, ['#bff5e4', '#fff', '#5fb8a6'], 22, d, 1.2); float('Died', e.x, e.y - 0.4, '#ff8d86', d, 1.1); shake = Math.max(shake, 5);
+      } else if (e.e === 'stance') { const p = G.livePet(run); if (p) float(e.text, p.x, p.y - 0.2, '#bff5e4', d, 0.85);
       } else if (e.e === 'dodge') float('Dodged', h.x, h.y, '#f3e6d0', d, 0.8);
       else if (e.e === 'heal') { if (e.big) play('heal'); float('+' + e.n, h.x, h.y, '#a5cf5a', d); if (e.big) burst(h.x, h.y, ['#a5cf5a', '#fff'], 16, d); }
       else if (e.e === 'gold') { play('gold'); float('+' + e.n, e.x, e.y - 0.35, '#ffdf4f', d + 220, 0.75); }
@@ -231,7 +232,8 @@ export function createView(cv) {
       g.strokeStyle = 'rgba(191,245,228,.75)'; g.lineWidth = px; g.beginPath(); g.ellipse((X + 0.5) * T - cam.x, (Y + 0.87) * T - cam.y, T * 0.4, T * 0.14, 0, 0, 7); g.stroke(); // marks a friend
       shadow(X, Y, 0.9);
       const r = sprite(fl > 0 && fl < 110 ? S.flash(k) : S.creature(k), X, Y, 0.86, pet.k === 'owl' ? Math.round(beat * 1.4) - 2 : beat < -0.4 ? -1 : 0, pal.lean < 0), mhp = G.petStats(run).mhp;
-      if (pet.hp < mhp) { const bw = T * 0.6, bx = Math.round((X + 0.5) * T - cam.x - bw / 2), by = r.Y - 2 * px; g.fillStyle = '#150c14'; g.fillRect(bx - px, by - px, bw + 2 * px, 4 * px); g.fillStyle = '#5fb8a6'; g.fillRect(bx, by, Math.max(px, (bw * pet.hp) / mhp), 2 * px); }
+      if (run.stance === 'defend') sprite(S.item('shield'), X + 0.3, Y - 0.04, 0.44, 0);
+      if (pet.hp < mhp) { const bw = T * 0.6, bx = Math.round((X + 0.5) * T - cam.x - bw / 2), by = r.Y - 2 * px; g.fillStyle = '#150c14'; g.fillRect(bx - px, by - px, bw + 2 * px, 4 * px); g.fillStyle = pet.hp < mhp * 0.35 ? '#ff6a62' : '#5fb8a6'; g.fillRect(bx, by, Math.max(px, (bw * pet.hp) / mhp), 2 * px); }
     };
     let done = false, petDone = !pet;
     for (const f of order) {

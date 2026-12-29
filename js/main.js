@@ -1,4 +1,4 @@
-import { TYPES, TYPE, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, MODES, sanctumCost } from './data.js';
+import { TYPES, TYPE, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, STANCES, MODES, sanctumCost } from './data.js';
 import * as G from './engine.js';
 import * as S from './sprites.js';
 import { createView, drawTitle, petSprite } from './view.js';
@@ -113,7 +113,7 @@ function help(then) {
     li(img(S.creature('hero')), '<b>Swipe</b> to step or strike. <b>Tap</b> a tile to walk there. Tap yourself to wait. Foes move only when you do.') +
     li(glyph('frost'), 'The mark by a foe is its <b>weakness</b>. You always strike with the best weapon you carry for that foe.') +
     li(img(S.item('note')), 'Every strike builds <b>flow</b>, twice as fast on a weakness. When it is full, your next strike is a <b>Surge</b>: all your weapons hit at once.') +
-    li(img(petSprite('wolf')), 'Open a cage to free a <b>companion</b>. It fights by itself. If it falls, it is back on the next floor.') +
+    li(img(petSprite('wolf')), 'Open a cage to free a <b>companion</b>. It fights by itself. Tap its picture to switch between <b>attack</b> and <b>defend</b>. If it dies, it is gone for good.') +
     li('<span class="sq"></span>', '<b>Red tiles</b> are about to be hit. Step off, or freeze the attacker with Frost.') +
     li(img(S.item('bomb')), 'Your <b>bag</b> holds three kinds of item. Tap one to use it. Tap a thrown item twice, or pick a tile.') +
     li(img(S.item('gold')), '<b>Gold</b> buys weapon and attribute upgrades at camp, for this run.') +
@@ -140,8 +140,12 @@ function hud() {
   $('floors').innerHTML = Array.from({ length: FLOORS }, (_, i) => `<i class="${i + 1 < run.floor ? 'on' : i + 1 === run.floor ? 'now' : i % 3 === 2 ? 'b' : ''}"></i>`).join('');
   $('purse').innerHTML = coin(run.gold) + moon(profile.stones);
   $('hp').innerHTML = `${h.hp}<small> / ${h.mhp}</small>`; scale('hpbar', h.hp / h.mhp);
-  const p = run.pet, up = G.livePet(run); $('pal').hidden = !p; $('pal').className = up ? '' : 'out';
-  if (p) $('pal').innerHTML = img(petSprite(p.k)) + (up ? `<div class="bar"><b style="transform:scaleX(${p.hp / G.petStats(run).mhp})"></b></div>` : 'Resting');
+  const p = run.pet, left = p ? p.hp / G.petStats(run).mhp : 0; $('pal').hidden = !p; $('game').classList.toggle('paired', !!p);
+  if (p) {
+    $('pal').className = run.stance + (left < 0.35 ? ' low' : '');
+    $('pal').setAttribute('aria-label', `${COMPANIONS[p.k].name}, ${p.hp} health. ${STANCES[run.stance].name}: ${STANCES[run.stance].desc}. Tap to switch`);
+    $('pal').innerHTML = `${img(petSprite(p.k))}<span><strong>${STANCES[run.stance].name}</strong><span class="bar"><b style="transform:scaleX(${left})"></b></span></span>${run.stance === 'attack' ? sword() : img(S.item('shield'), 'ic')}`;
+  }
   $('lvl').firstChild.textContent = `Level ${h.lvl}`; scale('xpbar', h.xp / G.xpNeed(h.lvl));
   $('flow').className = ready ? 'full' : ''; $('flow').innerHTML = Array.from({ length: G.flowMax(run) }, (_, i) => `<i class="${i < run.flow ? 'on' : ''}"></i>`).join('');
   $('flow').setAttribute('aria-label', ready ? 'Surge ready' : `Flow ${run.flow} of ${G.flowMax(run)}`);
@@ -180,6 +184,7 @@ function doAct(a) {
   const ev = G.act(run, a);
   G.bankStones(profile, run);
   view.events(ev); hud(); save();
+  const gone = ev.find(e => e.e === 'petdown'); if (gone) toast(`<b>${COMPANIONS[gone.k].name} died</b>Look for another cage`);
   if (run.queue.length || run.phase !== 'play') { stopWalk(); busy = true; setTimeout(() => { busy = false; next(); }, run.phase === 'dead' || run.phase === 'won' ? 900 : 380); }
   return ev;
 }
@@ -217,7 +222,7 @@ function swap() {
 const petLine = p => { const s = G.petStats(run, p); return `Level ${s.lvl}. ${s.mhp} health, ${Math.round(s.dmg * 2)} power`; };
 function friend() {
   const q = run.queue[0], d = COMPANIONS[q.k], old = run.pet;
-  sheet(`<div class="prize">${img(petSprite(q.k))}<h2>${d.name}</h2><span class="ty" style="--c:${TYPE[d.type].color}">${glyph(d.type)}${TYPE[d.type].name} companion</span><p>${d.role}.</p><p>${petLine({ k: q.k, lvl: run.floor, extra: 0 })}</p></div>
+  sheet(`<div class="prize">${img(petSprite(q.k))}<h2>${d.name}</h2><span class="ty" style="--c:${TYPE[d.type].color}">${glyph(d.type)}${TYPE[d.type].name} companion</span><p>${d.role}.</p><p>${petLine({ k: q.k, lvl: run.floor, extra: 0 })}</p><p>Tap its picture next to your health to switch between attack and defend. If it dies, it is gone for good.</p></div>
     ${old ? `<div class="mine">${img(petSprite(old.k))}<span class="tx"><small>Would replace</small><strong>${COMPANIONS[old.k].name}</strong><small>${petLine(old)}</small></span></div><div class="row even"><button data-a="1">Keep ${COMPANIONS[old.k].name.split(' ')[1]}</button><button class="main" data-a="0">Swap</button></div>` : '<button class="main" data-a="0">Set out together</button>'}`,
   a => { G.choose(run, +a); if (a === '0') { play('friend'); view.setRun(run); } after(); });
 }
@@ -322,6 +327,12 @@ stage.addEventListener('pointerup', e => {
 stage.addEventListener('pointercancel', () => { touch = null; });
 $('slots').addEventListener('click', e => { if (e.target.closest('[data-t]')) { play('tap'); gear(); } });
 $('bag').addEventListener('click', e => { const i = e.target.closest('[data-i]')?.dataset.i; if (i) useItem(+i); });
+function flipStance() { // costs no turn
+  if (!run?.pet || !$('sheet').hidden || busy) return;
+  run.stance = run.stance === 'attack' ? 'defend' : 'attack';
+  play('tap'); view.events([{ e: 'stance', text: STANCES[run.stance].name }]); hud(); save();
+}
+$('pal').addEventListener('click', flipStance);
 $('pause').addEventListener('click', () => { play('tap'); pause(); });
 const KEYS = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] };
 addEventListener('keydown', e => {
@@ -329,6 +340,7 @@ addEventListener('keydown', e => {
   const k = KEYS[e.key]; stopWalk();
   if (k) { e.preventDefault(); doAct({ t: 'move', dx: k[0], dy: k[1] }); }
   else if (+e.key >= 1 && +e.key <= BAG.slots) useItem(+e.key - 1);
+  else if (e.key === 'c') flipStance();
   else if (e.key === ' ') { e.preventDefault(); doAct({ t: 'wait' }); }
   else if (e.key === 'Escape') { if (aim) { setAim(null); hud(); } else pause(); }
 });

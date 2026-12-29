@@ -133,9 +133,9 @@ test('the owl stops a wind-up, and companions leave marked tiles', () => {
 test('the golem draws attacks away from the hero', () => {
   const r = withPet('golem', { x: 6, y: 5, dmg: 9 }, { x: 7, y: 5 }); const ev = wait(r); assert.ok(ev.some(e => e.e === 'petouch')); assert.ok(!ev.some(e => e.e === 'ouch'));
 });
-test('a companion never blocks the way, and a fallen one returns next floor', () => {
+test('a companion never blocks the way, and grows and heals with each floor', () => {
   const r = withPet('wolf', { x: 14, y: 18, awake: false }, { x: 6, y: 5 }); hitRight(r); assert.equal(r.hero.x, 6); assert.ok(!(r.pet.x === 6 && r.pet.y === 5));
-  Object.assign(r.pet, { down: true, hp: 0, x: -9, y: -9 }); assert.equal(G.livePet(r), null); G.nextFloor(r); assert.ok(G.livePet(r)); assert.equal(r.pet.hp, G.petStats(r).mhp); assert.equal(r.pet.lvl, 2);
+  r.pet.hp = 1; G.nextFloor(r); assert.equal(r.pet.hp, G.petStats(r).mhp); assert.equal(r.pet.lvl, 2);
 });
 test('saves from before companions still load, and the whistle calls a friend', () => {
   const r = fresh(4); delete r.pet; delete r.met; delete r.base.kin; G.upgradeRun(r); assert.equal(r.pet, null); wait(r);
@@ -172,4 +172,21 @@ test('difficulty changes how hard foes hit', () => {
 test('a run saved before heroes got sturdier gains the extra health once', () => {
   const r = G.newRun(G.newProfile(), 3); delete r.mode; r.hero.hp = 12; r.hero.mhp = 30;
   G.upgradeRun(G.upgradeRun(r)); assert.equal(r.hero.mhp, 40); assert.equal(r.hero.hp, 22); assert.equal(r.mode, 'normal');
+});
+test('a companion that dies is gone for good, also from the ones the whistle can call', () => {
+  const r = withPet('wolf', { x: 6, y: 4, dmg: 900 }, { x: 7, y: 4 }); r.pet.hp = 1; r.met = ['wolf', 'owl'];
+  let ev = []; for (let i = 0; i < 12 && r.pet; i++) ev = wait(r);
+  assert.equal(r.pet, null); assert.ok(ev.some(e => e.e === 'petdown')); G.nextFloor(r); assert.equal(r.pet, null);
+  const p = G.newProfile(); p.friends = ['fox', 'wolf']; G.giveUp(r); G.bank(p, r); assert.deepEqual(p.friends.sort(), ['fox', 'owl']);
+  const again = duel('steel', { x: 14, y: 18, awake: false }); again.lost = ['wolf']; again.props = [{ kind: 'cage', k: 'wolf', x: 6, y: 5 }]; // another wolf can be rescued
+  hitRight(again); G.choose(again, 0); assert.equal(again.pet.k, 'wolf'); assert.deepEqual(again.lost, []);
+});
+test('a defending companion keeps clear of foes, does not strike and takes half damage', () => {
+  for (const k of Object.keys(COMPANIONS)) {
+    const r = withPet(k, { x: 6, y: 4 }); r.stance = 'defend';
+    for (let i = 0; i < 6; i++) assert.ok(!wait(r).some(e => e.e === 'petswing' || e.e === 'petouch'), k);
+    assert.ok(Math.abs(r.pet.x - r.hero.x) + Math.abs(r.pet.y - r.hero.y) <= 6, k + ' stays near');
+  }
+  const hit = stance => { let sum = 0; for (let s = 1; s < 60; s++) { const r = withPet('golem', { x: 7, y: 5, dmg: 40, wind: { cells: Array.from({ length: G.W * G.H }, (_, i) => [i % G.W, (i / G.W) | 0]), mul: 1 } }); r.rng = s; r.pet.hp = 99; r.stance = stance; r.hero.hp = 9999; sum += wait(r).filter(e => e.e === 'petouch').reduce((a, e) => a + e.n, 0); } return sum; };
+  assert.ok(Math.abs(hit('defend') / hit('attack') - 0.5) < 0.05);
 });

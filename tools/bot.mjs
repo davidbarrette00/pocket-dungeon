@@ -2,7 +2,7 @@
 import { TYPES, FOES, SANCTUM, sanctumCost } from '../js/data.js';
 import * as G from '../js/engine.js';
 const I = (x, y) => y * G.W + x;
-export function playRun(profile, seed, tier = 0, maxTurns = 3000, pal = null) {
+export function playRun(profile, seed, tier = 0, maxTurns = 3000, pal = null, careful = true) {
   const run = G.newRun(profile, seed, tier, profile.friends?.[seed % (profile.friends.length || 1)]);
   if (pal) { run.pet = { k: pal, lvl: 1, extra: 0, hp: 9, x: -9, y: -9, cd: 0 }; run.floor = 0; G.nextFloor(run); }
   let n = 0;
@@ -23,6 +23,7 @@ export function playRun(profile, seed, tier = 0, maxTurns = 3000, pal = null) {
       if (G.campDo(run, 'forge', s[0])) continue;
       G.campDo(run, 'leave'); continue;
     }
+    if (run.pet && careful) { const left = run.pet.hp / G.petStats(run).mhp; if (left < 0.45) run.stance = 'defend'; else if (left > 0.8) run.stance = 'attack'; }
     G.act(run, decide(run));
   }
   return { run, turns: run.turn, stuck: n >= maxTurns };

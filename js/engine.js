@@ -1,5 +1,5 @@
 // Pure rules: no DOM, no timers. A run is plain JSON, so it can be saved at any moment.
-import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, ITEMS, BAG, UTILITIES, COMPANIONS, MODES, HERO_HP, sanctumCost } from './data.js';
+import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, ITEMS, BAG, UTILITIES, COMPANIONS, STANCES, MODES, HERO_HP, sanctumCost } from './data.js';
 
 export const W = 17, H = 21;
 export const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -47,7 +47,7 @@ export function bank(p, run) {
   p.runs++;
   p.kills += run.kills;
   p.best = Math.max(p.best, run.floor);
-  p.friends = [...new Set([...(p.friends || []), ...(run.met || [])])];
+  p.friends = [...new Set([...(p.friends || []), ...(run.met || [])])].filter(k => !run.lost?.includes(k)); // the dead stay dead
   if (run.phase === 'won') { p.wins++; p.tier = Math.max(p.tier, run.tier + 1); }
 }
 
@@ -91,6 +91,7 @@ export function upgradeRun(run) {
     if (run.camp) run.camp.goods = [];
   }
   if (run.pet === undefined) { run.pet = null; run.met = []; run.base.kin = 0; }
+  if (!run.lost) { run.lost = []; run.stance = 'attack'; }
   if (!run.mode) { run.mode = 'normal'; run.hero.mhp += 10; run.hero.hp += 10; } // heroes got sturdier
   return run;
 }
@@ -103,7 +104,7 @@ export function newRun(profile, seed = (Math.random() * 2 ** 31) | 0, tier = 0, 
     base: { might: 0.06 * u('wrath'), steel: 0.08 * u('steel'), fire: 0.08 * u('fire'), frost: 0.08 * u('frost'), storm: 0.08 * u('storm'), kin: 0.1 * u('kin') },
     hero: { x: 0, y: 0, hp, mhp: hp, lvl: 1, xp: 0, guard: u('ward') },
     boons: {}, slots: { steel: { type: 'steel', shape: 'sword', rar: 0, ilvl: 1, plus: 0, affixes: [] }, fire: null, frost: null, storm: null },
-    active: 'steel', flow: 0, queue: [], bag: [{ id: 'potion', n: 1 + u('flask') }, { id: 'bandage', n: 1 }, null], pet: null, met: [],
+    active: 'steel', flow: 0, queue: [], bag: [{ id: 'potion', n: 1 + u('flask') }, { id: 'bandage', n: 1 }, null], pet: null, met: [], lost: [], stance: 'attack',
   };
   for (const t of shuffle(run, ['fire', 'frost', 'storm']).slice(0, u('arsenal'))) run.slots[t] = makeWeapon(run, t, 1, 0);
   if (friend && u('whistle')) run.pet = { k: friend, lvl: 0, extra: 0, hp: 1, x: -9, y: -9, cd: 0 };
@@ -428,9 +429,9 @@ function call(run) { // brings the companion to the hero's side in full health
 }
 function hitPet(run, dmg, from, ev) {
   const p = livePet(run); if (!p) return;
-  const n = Math.max(1, Math.round(dmg * MODES[run.mode || 'normal'].hurt * (0.9 + rnd(run) * 0.2)));
+  const n = Math.max(1, Math.round(dmg * MODES[run.mode || 'normal'].hurt * STANCES[run.stance].hurt * (0.9 + rnd(run) * 0.2)));
   p.hp -= n; ev.push({ e: 'petouch', n, x: p.x, y: p.y, id: from.id });
-  if (p.hp <= 0) { ev.push({ e: 'petdown', k: p.k, x: p.x, y: p.y }); Object.assign(p, { hp: 0, down: true, x: -9, y: -9 }); }
+  if (p.hp <= 0) { ev.push({ e: 'petdown', k: p.k, x: p.x, y: p.y }); run.lost.push(p.k); run.pet = null; } // for good
 }
 function petStrike(run, p, foes, ev) {
   const d = COMPANIONS[p.k], dmg = petStats(run).dmg;
@@ -444,12 +445,26 @@ function petStrike(run, p, foes, ev) {
     if (run.phase !== 'play') return;
   }
 }
+// Defending: slip away from foes and marked tiles without losing sight of the hero.
+function petHide(run, p, foes, hot) {
+  const dh = distances(run, run.hero), worth = c => (hot.has(I(c.x, c.y)) ? -50 : 0) + Math.min(...foes.map(f => (manh(f, c) === 1 ? -10 : Math.min(4, manh(f, c)) * 1.5))) - Math.max(0, dh[I(c.x, c.y)] - 2) * 1.6;
+  for (let n = 0; n < 2; n++) {
+    const c = shuffle(run, DIRS).map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy })).filter(c => free(run, c.x, c.y)).sort((a, b) => worth(b) - worth(a))[0];
+    if (!c || worth(c) <= worth(p)) return;
+    p.x = c.x; p.y = c.y;
+  }
+}
 function petTurn(run, ev) {
+  if (run.pet?.down) call(run); // there was no room for it beside the hero before
   const p = livePet(run); if (!p) return;
   const h = run.hero, d = COMPANIONS[p.k], hot = new Set(run.foes.flatMap(f => (f.wind ? f.wind.cells.map(([x, y]) => I(x, y)) : [])));
   if (p.cd > 0) p.cd--;
   if (d.mend && run.turn % d.mend === 0 && h.hp < h.mhp) { const n = Math.min(h.mhp - h.hp, 1 + Math.ceil(petStats(run).lvl / 3)); h.hp += n; ev.push({ e: 'heal', n }); }
   const around = () => shuffle(run, DIRS).map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy })).filter(c => free(run, c.x, c.y) && !hot.has(I(c.x, c.y)));
+  if (run.stance === 'defend') {
+    const near = run.foes.filter(f => f.awake && cheb(f, h) <= 7);
+    if (near.length) { if (run.turn % 2 === 0) p.hp = Math.min(petStats(run).mhp, p.hp + Math.ceil(petStats(run).mhp * 0.03)); return petHide(run, p, near, hot); }
+  }
   if (hot.has(I(p.x, p.y))) { const c = around()[0]; if (c) { p.x = c.x; p.y = c.y; } return; } // never stands in a marked tile if it can help it
   const foes = run.foes.filter(f => f.awake && cheb(f, h) <= 6);
   const inReach = foes.filter(f => (d.reach > 1 ? cheb(p, f) <= d.reach && sees(run, p, f) : manh(p, f) === 1));
@@ -548,7 +563,7 @@ function foeTurn(run, f, dist, ev) {
   }
   const pet = livePet(run), byPet = !!pet && manh(f, pet) === 1;
   // foes prefer the hero, unless the companion is the only one in reach or draws their attention
-  const onPet = byPet && (manh(f, h) !== 1 || COMPANIONS[pet.k].taunt), near = manh(f, h) === 1 || onPet;
+  const onPet = byPet && (manh(f, h) !== 1 || (COMPANIONS[pet.k].taunt && run.stance === 'attack')), near = manh(f, h) === 1 || onPet;
   const hit = mul => (onPet ? hitPet(run, f.dmg * mul, f, ev) : hitHero(run, f.dmg * mul, f, ev));
   if (f.cd > 0) f.cd--;
   if (d.boss) {
@@ -653,7 +668,7 @@ function pickUp(run, ev) {
     const type = empty.length && (run.floor < 3 || chance(run, 0.65)) ? pick(run, empty) : pick(run, TYPES);
     run.queue.push({ kind: 'loot', weapon: makeWeapon(run, type, run.floor + (p.fine ? 1 : 0), run.luck + (p.fine ? 5 : 0)) });
   }
-  if (p.kind === 'cage') { gone(); ev.push({ e: 'shrine' }); if (!run.met.includes(p.k)) run.met.push(p.k); run.queue.push({ kind: 'friend', k: p.k, x: p.x, y: p.y }); }
+  if (p.kind === 'cage') { gone(); ev.push({ e: 'shrine' }); if (!run.met.includes(p.k)) run.met.push(p.k); run.lost = run.lost.filter(k => k !== p.k); run.queue.push({ kind: 'friend', k: p.k, x: p.x, y: p.y }); }
   if (p.kind === 'shrine') { gone(); ev.push({ e: 'shrine' }); run.queue.push({ kind: 'level', shrine: true, opts: rollBoons(run, 2) }); }
   if (p.kind === 'stairs') { ev.push({ e: 'stairs' }); enterCamp(run, ev); }
 }
@@ -700,7 +715,7 @@ export function choose(run, i) { // answers the first item in the queue
     if (i === 0) { run.slots[q.weapon.type] = q.weapon; if (old) run.gold += salvage(old); }
     else run.gold += salvage(q.weapon);
   }
-  if (q.kind === 'friend' && i === 0) { run.pet = { k: q.k, lvl: run.floor, extra: 0, hp: 1, x: -9, y: -9, cd: 0 }; call(run); }
+  if (q.kind === 'friend' && i === 0) { run.stance = 'attack'; run.pet = { k: q.k, lvl: run.floor, extra: 0, hp: 1, x: -9, y: -9, cd: 0 }; call(run); }
   if (q.kind === 'swap' && run.bag[i]) { // trade places with what is on the floor
     const p = propAt(run, q.x, q.y), old = run.bag[i];
     run.bag[i] = { id: p.id, n: p.n }; p.id = old.id; p.n = old.n;

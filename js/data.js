@@ -115,6 +115,12 @@ export const COMPANIONS = {
   golem: { name: 'Moss Golem', type: 'steel', hp: 26, dmg: 1.5, reach: 1, every: 1, taunt: true, mend: 5, role: 'Draws attacks away from you and heals you a little every fifth turn' },
 };
 
+// What the hero can ask of a companion. Switching takes no turn
+export const STANCES = {
+  attack: { name: 'Attack', desc: 'Goes after foes', hurt: 1 },
+  defend: { name: 'Defend', desc: 'Stays clear of foes, takes half damage and slowly recovers', hurt: 0.5 },
+};
+
 // Attribute upgrades found during a run
 export const BOONS = {
   might: { name: 'Might', desc: '+12% damage with everything' },
@@ -146,7 +152,7 @@ export const SANCTUM = [
   { id: 'purse', name: 'Purse', desc: '+15 starting gold', max: 4, base: 2, step: 1 },
   { id: 'fortune', name: 'Fortune', desc: 'Rarer weapons turn up more often', max: 5, base: 3, step: 2 },
   { id: 'flask', name: 'Field Kit', desc: 'Start with 1 more potion', max: 2, base: 6, step: 6 },
-  { id: 'whistle', name: 'Whistle', desc: 'Start each run with a companion you have rescued', max: 1, base: 8, step: 0 },
+  { id: 'whistle', name: 'Whistle', desc: 'Start each run with a companion you rescued and kept alive', max: 1, base: 8, step: 0 },
   { id: 'kin', name: 'Kinship', desc: '+10% companion health and damage', max: 5, base: 2, step: 1 },
   { id: 'insight', name: 'Insight', desc: 'One more choice at each level up', max: 1, base: 12, step: 0 },
   { id: 'phoenix', name: 'Second Dawn', desc: 'Once per run, rise again at half health', max: 1, base: 18, step: 0 },
