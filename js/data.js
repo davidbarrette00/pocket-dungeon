@@ -97,6 +97,16 @@ export const ITEMS = {
 export const BAG = { slots: 3, stack: 3, range: 5 };
 export const UTILITIES = ['bomb', 'bomb', 'acid', 'acid', 'smoke', 'blink'];
 
+// Companions fight on their own after each of your turns. If one falls it is back on the next floor.
+// reach: tiles it can strike from, every: turns between strikes
+export const COMPANIONS = {
+  wolf: { name: 'Bone Wolf', type: 'steel', hp: 16, dmg: 2.6, reach: 1, every: 1, role: 'Bites the closest foe every turn' },
+  drake: { name: 'Ember Drake', type: 'fire', hp: 11, dmg: 2.4, reach: 3, every: 2, role: 'Breathes fire from 3 tiles away and sets foes alight' },
+  owl: { name: 'Snow Owl', type: 'frost', hp: 10, dmg: 1.8, reach: 4, every: 3, role: 'Freezes a foe every third turn, first of all one about to attack' },
+  fox: { name: 'Storm Fox', type: 'storm', hp: 11, dmg: 1.9, reach: 3, every: 2, targets: 3, role: 'Zaps up to three foes at once' },
+  golem: { name: 'Moss Golem', type: 'steel', hp: 26, dmg: 1.5, reach: 1, every: 1, taunt: true, mend: 5, role: 'Draws attacks away from you and heals you a little every fifth turn' },
+};
+
 // Attribute upgrades found during a run
 export const BOONS = {
   might: { name: 'Might', desc: '+12% damage with everything' },
@@ -108,6 +118,7 @@ export const BOONS = {
   greed: { name: 'Greed', desc: '+25% gold found' },
   rhythm: { name: 'Rhythm', desc: 'A Surge takes 1 less flow to charge' },
   flask: { name: 'Field Medic', desc: 'Potions and bandages heal 30% more' },
+  bond: { name: 'Bond', desc: '+30% companion health and damage' },
   steel: { name: 'Steel Adept', desc: '+25% Steel damage', type: 'steel' },
   fire: { name: 'Fire Adept', desc: '+25% Fire damage', type: 'fire' },
   frost: { name: 'Frost Adept', desc: '+25% Frost damage', type: 'frost' },
@@ -127,6 +138,8 @@ export const SANCTUM = [
   { id: 'purse', name: 'Purse', desc: '+15 starting gold', max: 4, base: 2, step: 1 },
   { id: 'fortune', name: 'Fortune', desc: 'Rarer weapons turn up more often', max: 5, base: 3, step: 2 },
   { id: 'flask', name: 'Field Kit', desc: 'Start with 1 more potion', max: 2, base: 6, step: 6 },
+  { id: 'whistle', name: 'Whistle', desc: 'Start each run with a companion you have rescued', max: 1, base: 8, step: 0 },
+  { id: 'kin', name: 'Kinship', desc: '+10% companion health and damage', max: 5, base: 2, step: 1 },
   { id: 'insight', name: 'Insight', desc: 'One more choice at each level up', max: 1, base: 12, step: 0 },
   { id: 'phoenix', name: 'Second Dawn', desc: 'Once per run, rise again at half health', max: 1, base: 18, step: 0 },
 ];

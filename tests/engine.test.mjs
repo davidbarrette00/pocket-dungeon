@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPES, FOES, SANCTUM, SHAPES, FLOORS, FLOW } from '../js/data.js';
+import { TYPES, FOES, SANCTUM, SHAPES, FLOORS, FLOW, COMPANIONS } from '../js/data.js';
 import * as G from '../js/engine.js';
 import { playRun, spend } from '../tools/bot.mjs';
 
@@ -112,4 +112,32 @@ test('bombs hit an area, acid strips resistance, smoke stuns, blink moves', () =
 test('flask charges in an older save become potions', () => {
   const r = fresh(4); delete r.bag; r.hero.flask = 2; r.hero.flaskMax = 3; r.props.push({ kind: 'potion', x: 1, y: 1 }); G.upgradeRun(r);
   assert.deepEqual(r.bag, [{ id: 'potion', n: 2 }, null, null]); assert.equal(r.props.at(-1).id, 'potion'); assert.ok(!('flask' in r.hero));
+});
+
+const withPet = (k, foe, at = { x: 5, y: 4 }) => { const r = duel('steel', foe); r.pet = { k, lvl: 1, extra: 0, hp: 99, cd: 0, ...at }; return r; };
+const wait = r => G.act(r, { t: 'wait' });
+test('floor one always has a companion to free, and freeing it brings it along', () => {
+  for (let s = 0; s < 60; s++) assert.ok(fresh(s).props.some(p => p.kind === 'cage'), `seed ${s}`);
+  const r = duel('steel', { x: 14, y: 18, awake: false }); r.props = [{ kind: 'cage', k: 'owl', x: 6, y: 5 }];
+  hitRight(r); assert.equal(r.queue[0].kind, 'friend'); G.choose(r, 0);
+  assert.equal(r.pet.k, 'owl'); assert.ok(Math.abs(r.pet.x - r.hero.x) + Math.abs(r.pet.y - r.hero.y) <= 2); assert.deepEqual(r.met, ['owl']);
+  const p = G.newProfile(); G.giveUp(r); G.bank(p, r); assert.deepEqual(p.friends, ['owl']);
+});
+test('every companion strikes on its own', () => {
+  for (const k of Object.keys(COMPANIONS)) { const r = withPet(k, { x: 6, y: 4 }); let hit = false; for (let i = 0; i < 4; i++) hit ||= wait(r).some(e => e.e === 'petswing'); assert.ok(hit, k); assert.ok(r.foes[0].hp < 400, k); }
+});
+test('the owl stops a wind-up, and companions leave marked tiles', () => {
+  const r = withPet('owl', { x: 7, y: 5, wind: { cells: [[5, 5]], mul: 5 } }); assert.ok(!wait(r).some(e => e.e === 'ouch'));
+  const w = withPet('wolf', { k: 'golem', x: 9, y: 9, wind: { cells: [[5, 4]], mul: 2 } }); assert.ok(!wait(w).some(e => e.e === 'petouch'));
+});
+test('the golem draws attacks away from the hero', () => {
+  const r = withPet('golem', { x: 6, y: 5, dmg: 9 }, { x: 7, y: 5 }); const ev = wait(r); assert.ok(ev.some(e => e.e === 'petouch')); assert.ok(!ev.some(e => e.e === 'ouch'));
+});
+test('a companion never blocks the way, and a fallen one returns next floor', () => {
+  const r = withPet('wolf', { x: 14, y: 18, awake: false }, { x: 6, y: 5 }); hitRight(r); assert.equal(r.hero.x, 6); assert.ok(!(r.pet.x === 6 && r.pet.y === 5));
+  Object.assign(r.pet, { down: true, hp: 0, x: -9, y: -9 }); assert.equal(G.livePet(r), null); G.nextFloor(r); assert.ok(G.livePet(r)); assert.equal(r.pet.hp, G.petStats(r).mhp); assert.equal(r.pet.lvl, 2);
+});
+test('saves from before companions still load, and the whistle calls a friend', () => {
+  const r = fresh(4); delete r.pet; delete r.met; delete r.base.kin; G.upgradeRun(r); assert.equal(r.pet, null); wait(r);
+  const p = G.newProfile(); p.up.whistle = 1; assert.equal(G.newRun(p, 1, 0, 'fox').pet.k, 'fox'); assert.equal(G.newRun(G.newProfile(), 1, 0, 'fox').pet, null);
 });

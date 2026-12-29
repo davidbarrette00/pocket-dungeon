@@ -19,6 +19,11 @@ const HALF = {
   wisp: `.......|......W|.....WW|....Wbb|...Wbbb|..Wbbbb|..WbBBb|..WbBBb|..Wbbbb|...Wbbb|..W.Wbb|....W.W|.....W.|.......`,
   knight: `....rP.|...PPPP|..PPppp|..PPPPP|..PkkkP|..PkWkk|..PPPPP|.gGPPPp|gGGPPpp|gG.PPpP|gg.PPPP|.w.PPpP|...PP..|..GGG..`,
   eye: `.......|....PPP|..PPppp|.PPwwww|.Pwwwww|PPwwrrr|Ppwwrkk|Ppwwrkk|PPwwrrr|.Pwwwww|.PPwwww|..PPppp|.P.PPPP|P..P..P`,
+  wolf: `.......|.v.....|.vv....|.vwv...|.vwwvvv|.vwwwww|.vwkwww|..wwwww|..wwwwk|...wwww|..vvwwr|.vwvwww|.vw.vww|.ww.ww.`,
+  drake: `.......|..y....|..yy...|..oooo.|.oooooo|.ooykoo|.oooooo|O.ooyyo|OO.oyyy|OOOooyy|.OOoyyy|..ooyyy|..oo.oo|..kk.k.`,
+  owl: `.......|..b....|..bb..b|..bWWWb|.bWWWWW|.WWyyWW|.WykyWW|.WWyyWo|.bWWWWW|bbWWbWb|bbWbWbW|bbWWbWb|.bWWWWW|...oo..`,
+  fox: `.......|.y.....|.yy....|.yYy...|.yYyyyy|.yyyyyy|.yykyyy|.wwyyyy|..wwwyk|...wwww|..yyyww|.yyyyww|.yy.yyw|.kk.kk.`,
+  mossgolem: `...eeee|..eeeee|..gEeeE|..ggggg|..gmkgg|..ggggg|.eeGggg|eeggGGG|eg.gggg|gg.geeg|gg.gegg|GG.gggg|...gg..|..GGG..`,
   king: `..y..y.|..yy.yy|..yyyyr|..wwwww|..wkkww|..wkokk|...wwww|.RRwkwk|RRRRrrw|RwRRryr|RwRRrrr|.vRRryr|.RRRrrr|RRRRRRR`,
   maw: `.t....t|.Tt..Tt|TTTtttt|TttyyTt|TtyykTt|Ttttttt|TwtwtwT|TkkkkkR|TkkRRRR|TwkwRRR|TTwtwtw|.TTTttt|T.TTTTT|TT.T.TT`,
   titan: `..OOggg|..OgGGG|..gGyyG|GGgGGGG|ggGGGkk|ggOGGoo|gGOGoyy|gG.Goyy|gg.OGoo|OO.GGGG|oO.GgGG|...GgG.|..OGg..|..GGGG.`,
@@ -37,6 +42,7 @@ const ICON = {
 };
 const ITEM = {
   potion: `............|....nnnn....|.....vv.....|.....vv.....|....vrrv....|...vrrrrv...|..vrrWrrrv..|..vrWrrrrv..|..vrrrrrrv..|..vRrrrrRv..|...vRRRRv...|....vvvv....`,
+  cage: `....gggg....|..gggggggg..|.gggggggggg.|.g..g..g..g.|.g..g..g..g.|.g..g..g..g.|.g..g..g..g.|.g..g..g..g.|.g..g..g..g.|.g..g..g..g.|.gggggggggg.|.GGGGGGGGGG.`,
   bandage: `............|............|..wwwwwwww..|.wwwwrrwwwv.|.wwwwrrwwwv.|.wwrrrrrrwv.|.wwrrrrrrwv.|.wwwwrrwwwv.|.wwwwrrwwwv.|..vvvvvvvv..|............|............`,
   bomb: `.......oy...|......n..o..|.....nn.....|....GGGG....|...GGGGGG...|..GWgGGGGG..|..GgGGGGGG..|..GGGGGGGP..|..GGGGGGPP..|...GGGGPP...|....PPPP....|............`,
   acid: `............|....nnnn....|.....vv.....|.....vv.....|....veev....|...veeeev...|..veeWeeev..|..veWeeeev..|..veeeeeev..|..vEeeeeEv..|...vEEEEv...|....vvvv....`,
@@ -96,6 +102,6 @@ export const iced = k => once('i' + k, () => {
   g.drawImage(s, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(134,208,255,.62)'; g.fillRect(0, 0, c.width, c.height); return c;
 });
 export const weapon = (shape, color, dark) => once('w' + shape + color, () => paint(ICON[shape].split('|'), { c: color, d: dark, h: '#a8703f', i: '#6b4229' }, '#150c14', false));
-export const item = k => once('t' + k, () => paint(ITEM[k].split('|'), {}, '#150c14', false));
+export const item = k => once('t' + k, () => paint(ITEM[k].split('|'), {}, k === 'cage' ? '' : '#150c14', false)); // see through the bars
 export const glyph = (t, color, dark, outline = '') => once('g' + t + outline, () => paint(GLYPH[t].split('|'), { c: color, d: dark, h: '#a8703f' }, outline, false));
 export const url = c => (c.url ||= c.toDataURL());

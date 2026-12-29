@@ -66,10 +66,11 @@ button.quiet{text-align:center;font-weight:600}
 #toast{position:absolute;left:0;right:0;bottom:calc(var(--safe-b) + 212px);text-align:center;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 2px 0 #1a0f18,0 0 18px #1a0f18,0 0 6px #1a0f18}
 #toast.on{opacity:1}#toast b{display:block;font:400 38px/1 var(--pixel)}
 #game footer{position:relative;margin-top:auto;padding:28px 12px calc(var(--safe-b) + 10px);background:linear-gradient(#1a0f1800,#1a0f18f5 34%);display:grid;gap:10px;pointer-events:none}
-#vitals{display:grid;grid-template-columns:1fr auto;gap:5px 10px;align-items:end;padding:0 4px}
+#vitals{display:grid;grid-template-columns:1fr auto auto;gap:5px 10px;align-items:end;padding:0 4px}
 #vitals>.bar{grid-column:1/-1}
 #hp{font:400 26px/1 var(--pixel)}#hp small{font:inherit;font-size:20px}
-#lvl{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px;padding-bottom:3px}#lvl .bar{width:52px;height:4px}#lvl b{background:var(--dim)}
+#pal{grid-column:2;display:flex;align-items:center;gap:6px;padding-right:8px}#pal img{width:28px;height:28px;margin:-6px 0 -2px}#pal .bar{width:44px;height:4px;border-radius:2px}#pal b{background:#7fd6c0}#pal.out{color:var(--dim);font-size:13px}#pal.out img{opacity:.4}
+#lvl{grid-column:3;display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px;padding-bottom:3px}#lvl .bar{width:52px;height:4px}#lvl b{background:var(--dim)}
 #flow{grid-column:1/-1;display:flex;align-items:center;gap:3px;height:6px;margin-top:2px}
 #flow i{flex:1;height:4px;border-radius:2px;background:#ffffff1c;transition:background .2s}#flow i.on{background:var(--gold)}
 #flow.full i{height:6px;border-radius:3px;animation:glow .9s ease-in-out infinite alternate}@keyframes glow{from{background:var(--gold)}to{background:#fff6d2}}
@@ -97,7 +98,8 @@ button.quiet{text-align:center;font-weight:600}
 .opts{display:grid;gap:8px}
 .opt{display:grid;grid-template-columns:36px 1fr auto;gap:0 14px;align-items:center;width:100%;min-height:66px;padding:10px 16px}
 .opt>img{width:36px;height:36px}.opt .tx{display:grid;gap:2px}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.tiles.two{grid-template-columns:1fr 1fr}.tiles.three{grid-template-columns:repeat(3,1fr)}.tiles.three strong{font-size:15px}.tiles.three small{font-size:13px;min-height:2.6em}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.tiles.five{grid-template-columns:repeat(5,1fr);gap:6px}.tiles.five .num{font-size:18px}
+.tiles.two{grid-template-columns:1fr 1fr}.tiles.three{grid-template-columns:repeat(3,1fr)}.tiles.three strong{font-size:15px}.tiles.three small{font-size:13px;min-height:2.6em}
 .tile{display:grid;justify-items:center;align-content:start;gap:5px;padding:10px 4px 12px;text-align:center}
 .tile img.ic{width:38px;height:38px}.tile .num{font-size:20px;line-height:1}.tile .num em{font-style:normal;color:var(--good)}
 .tile.wide{justify-items:start;text-align:left;padding:14px;gap:4px;align-content:space-between}.tile.wide .coin{margin-left:-2px}.tile.wide .hd{display:flex;align-items:center;gap:10px}.tile.wide img.ic{width:28px;height:28px}
@@ -113,5 +115,5 @@ button.quiet{text-align:center;font-weight:600}
 .how{display:grid;gap:14px;list-style:none;margin:0;padding:0}.how li{display:grid;grid-template-columns:40px 1fr;gap:16px;align-items:center;color:#e2cfcb}.how img{width:40px;height:40px}.how b{font-weight:650;color:var(--bone)}
 .how .sq{width:32px;height:32px;margin:4px;background:#c22c3b;border-radius:3px}
 @media(max-height:620px){.it{min-height:52px}#toast{bottom:196px}#hint{bottom:196px}}
-@media(max-width:350px){.it{padding:6px;gap:5px}.it img{width:28px;height:28px}.it strong{font-size:13px}.it .n{left:26px;bottom:5px}}
+@media(max-width:350px){.it{padding:6px;gap:5px}.it img{width:28px;height:28px}.it strong{font-size:13px}.it .n{left:26px;bottom:5px}#pal .bar{width:28px}#lvl .bar{width:30px}.tiles.five .num{font-size:16px}.tiles.five img.ic{width:30px;height:30px}.tiles.five .coin{font-size:18px}.tiles.five .coin img{width:17px;height:17px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

@@ -23,6 +23,7 @@ const S = {
   acid: () => { tone(500, 1400, 0.25, 'sawtooth', 0.025); tone(900, 200, 0.35, 'triangle', 0.05, 0.05); },
   smoke: () => tone(320, 90, 0.4, 'triangle', 0.09),
   blink: () => { tone(400, 1800, 0.16, 'triangle', 0.08); tone(1800, 600, 0.14, 'triangle', 0.05, 0.1); },
+  friend: () => [523, 659, 784, 659, 1046].forEach((f, i) => tone(f, f, 0.14, 'triangle', 0.08, i * 0.09)),
   die: () => tone(300, 40, 0.22, 'square', 0.045),
   ouch: () => tone(170, 50, 0.18, 'sawtooth', 0.09),
   gold: () => { tone(990, 990, 0.05, 'square', 0.025); tone(1320, 1320, 0.08, 'square', 0.025, 0.05); },

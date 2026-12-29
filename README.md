@@ -16,6 +16,7 @@ After the first visit it works offline. Progress is saved on that phone only.
 - Swipe to step, swipe at a foe to strike. Foes move only when you do.
 - **Steel** crits, **Fire** burns, **Frost** freezes and cancels attacks, **Storm** arcs. Each has one weapon slot, and the hero always strikes with the best weapon for the foe. The mark by a foe shows its weakness.
 - The bag has three slots, each holding up to three of one item: potions, bandages, bombs, acid, smoke and blink stones.
+- Cages hold companions: a wolf, drake, owl, fox or moss golem that fights beside you on its own. A fallen companion is back on the next floor.
 - Every strike builds *flow*, twice as fast on a weakness. When it is full, the next strike is a *Surge*: all your weapons hit at once.
 - **Gold** upgrades weapons and attributes during a run. **Moonstones** survive death and buy permanent upgrades in the Sanctum.
 

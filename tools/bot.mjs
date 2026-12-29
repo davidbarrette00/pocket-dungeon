@@ -2,14 +2,15 @@
 import { TYPES, FOES, SANCTUM, sanctumCost } from '../js/data.js';
 import * as G from '../js/engine.js';
 const I = (x, y) => y * G.W + x;
-export function playRun(profile, seed, tier = 0, maxTurns = 3000) {
-  const run = G.newRun(profile, seed, tier);
+export function playRun(profile, seed, tier = 0, maxTurns = 3000, pal = null) {
+  const run = G.newRun(profile, seed, tier, profile.friends?.[seed % (profile.friends.length || 1)]);
+  if (pal) { run.pet = { k: pal, lvl: 1, extra: 0, hp: 9, x: -9, y: -9, cd: 0 }; run.floor = 0; G.nextFloor(run); }
   let n = 0;
   while (run.phase !== 'dead' && run.phase !== 'won' && n++ < maxTurns) {
     if (run.queue.length) {
       const q = run.queue[0];
       if (q.kind === 'loot') { const o = run.slots[q.weapon.type]; G.choose(run, !o || G.power(q.weapon) > G.power(o) ? 0 : 1); }
-      else G.choose(run, q.kind === 'swap' ? 3 : 0);
+      else G.choose(run, q.kind === 'swap' ? 3 : q.kind === 'friend' && run.pet ? 1 : 0);
       continue;
     }
     if (run.phase === 'camp') {
@@ -18,6 +19,7 @@ export function playRun(profile, seed, tier = 0, maxTurns = 3000) {
       const s = TYPES.filter(t => run.slots[t]).sort((a, b) => G.power(run.slots[a]) - G.power(run.slots[b]));
       if (run.camp.train[0] && run.camp.trained < 1 && G.campDo(run, 'train', run.camp.train[0])) continue;
       if (run.camp.goods.some((id, i) => G.campDo(run, 'good', i))) continue;
+      if (run.pet && run.pet.extra * 2 < run.floor && G.campDo(run, 'pet')) continue;
       if (G.campDo(run, 'forge', s[0])) continue;
       G.campDo(run, 'leave'); continue;
     }

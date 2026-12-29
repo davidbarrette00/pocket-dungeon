@@ -5,11 +5,12 @@ import * as S from './sprites.js';
 import { play } from './audio.js';
 
 const TINT = { ...TYPE, bomb: { color: '#ffb27a', dark: '#b94a22' }, acid: { color: '#b9e34b', dark: '#5b8a3a' } };
+export const petSprite = k => S.creature(k === 'golem' ? 'mossgolem' : k);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function createView(cv) {
   const g = cv.getContext('2d');
   let px = 4, T = 64, vw = 0, vh = 0, padT = 0, padB = 0, run = null, aim = null, shake = 0, hurtAt = -1e9;
-  const cam = { x: 0, y: 0 }, pos = new Map(), fx = [], hero = { x: 0, y: 0, lx: 0, ly: 0, flash: -1e9, lean: 1 };
+  const cam = { x: 0, y: 0 }, pos = new Map(), fx = [], hero = { x: 0, y: 0, lx: 0, ly: 0, flash: -1e9, lean: 1 }, pal = { x: 0, y: 0, lx: 0, ly: 0, flash: -1e9, lean: 1 };
   let now = performance.now();
   const add = (delay, life, draw) => fx.push({ at: now + delay, life, draw });
 
@@ -31,7 +32,7 @@ export function createView(cv) {
   function snap() { if (run) Object.assign(cam, camGoal()); }
   function setRun(r) {
     run = r; aim = null; pos.clear(); fx.length = 0;
-    if (r) { hero.x = r.hero.x; hero.y = r.hero.y; for (const f of r.foes) pos.set(f.id, { x: f.x, y: f.y, flash: -1e9, lx: 0, ly: 0 }); snap(); }
+    if (r) { hero.x = r.hero.x; hero.y = r.hero.y; if (r.pet) { pal.x = r.pet.x; pal.y = r.pet.y; } for (const f of r.foes) pos.set(f.id, { x: f.x, y: f.y, flash: -1e9, lx: 0, ly: 0 }); snap(); }
   }
 
   const FONT = s => `${Math.round(s)}px "Jersey 15", system-ui, sans-serif`;
@@ -109,6 +110,12 @@ export function createView(cv) {
         play('ouch'); hero.flash = now + d; hurtAt = now + d; shake = Math.max(shake, Math.min(9, 3 + e.n / 3));
         if (P) { P.lx = Math.sign(h.x - P.x) * 0.35; P.ly = Math.sign(h.y - P.y) * 0.35; }
         float('-' + e.n, h.x, h.y, '#ff6a62', d, 1.2); navigator.vibrate?.(20);
+      } else if (e.e === 'petswing') { // the companion acts just after the hero
+        d = Math.max(d, 90);
+        const dx = Math.sign(e.x - e.x0), dy = Math.sign(e.y - e.y0); pal.lx = dx * 0.4; pal.ly = dy * 0.4; if (dx) pal.lean = dx;
+        if (Math.abs(e.x - e.x0) + Math.abs(e.y - e.y0) > 1) bolt(e.x0, e.y0, e.x, e.y, TYPE[e.type].color, d);
+      } else if (e.e === 'petouch') { pal.flash = now + d; float('-' + e.n, e.x, e.y, '#ffb09a', d, 0.85); if (P) { P.lx = Math.sign(e.x - P.x) * 0.35; P.ly = Math.sign(e.y - P.y) * 0.35; }
+      } else if (e.e === 'petdown') { play('die'); burst(e.x, e.y, ['#bff5e4', '#fff', '#5fb8a6'], 22, d, 1.2); float('Knocked out', e.x, e.y - 0.4, '#bff5e4', d, 0.85);
       } else if (e.e === 'dodge') float('Dodged', h.x, h.y, '#f3e6d0', d, 0.8);
       else if (e.e === 'heal') { if (e.big) play('heal'); float('+' + e.n, h.x, h.y, '#a5cf5a', d); if (e.big) burst(h.x, h.y, ['#a5cf5a', '#fff'], 16, d); }
       else if (e.e === 'gold') { play('gold'); float('+' + e.n, e.x, e.y - 0.35, '#ffdf4f', d + 220, 0.75); }
@@ -201,7 +208,7 @@ export function createView(cv) {
       if (!G.isSeen(run, p.x, p.y)) continue;
       const X = p.x * T - cam.x, Y = p.y * T - cam.y;
       if (p.kind === 'stairs') { g.fillStyle = '#120a11'; g.fillRect(X + px, Y + px, 14 * px, 14 * px); for (let i = 0; i < 4; i++) { g.fillStyle = [b.edge, b.wall, b.top, b.deep][i]; g.fillRect(X + (2 + i) * px, Y + (2 + i * 3) * px, (12 - i * 2) * px, 2 * px); } }
-      else { shadow(p.x, p.y, 0.8); sprite(S.item(p.id || p.kind), p.x, p.y, p.kind === 'item' ? 0.86 : 1, p.kind === 'item' ? Math.round(beat) - 1 : -1); }
+      else { shadow(p.x, p.y, 0.8); if (p.kind === 'cage') sprite(petSprite(p.k), p.x, p.y, 0.66, -3); sprite(S.item(p.id || p.kind), p.x, p.y, p.kind === 'item' ? 0.86 : p.kind === 'cage' ? 1.12 : 1, p.kind === 'item' ? Math.round(beat) - 1 : -1); }
     }
     const order = [...run.foes].sort((a, z) => a.y - z.y);
     const drawHero = () => {
@@ -215,8 +222,20 @@ export function createView(cv) {
       sprite(fl > 0 && fl < 110 ? S.flash('hero') : S.creature('hero'), X, Y, 1, bob, hero.lean < 0);
       if (w) sprite(S.weapon(w.shape, c.color, c.dark), X + 0.36 * hero.lean, Y - 0.1, 0.7, bob, hero.lean < 0);
     };
-    let done = false;
+    const pet = G.livePet(run);
+    const drawPet = () => {
+      if (Math.abs(pet.x - pal.x) + Math.abs(pet.y - pal.y) > 6) { pal.x = pet.x; pal.y = pet.y; }
+      if (Math.abs(pet.x - pal.x) > 0.3) pal.lean = Math.sign(pet.x - pal.x);
+      pal.x += (pet.x - pal.x) * ease * 0.85; pal.y += (pet.y - pal.y) * ease * 0.85; pal.lx *= 1 - ease; pal.ly *= 1 - ease;
+      const X = pal.x + pal.lx, Y = pal.y + pal.ly, fl = now - pal.flash, k = pet.k === 'golem' ? 'mossgolem' : pet.k;
+      g.strokeStyle = 'rgba(191,245,228,.75)'; g.lineWidth = px; g.beginPath(); g.ellipse((X + 0.5) * T - cam.x, (Y + 0.87) * T - cam.y, T * 0.4, T * 0.14, 0, 0, 7); g.stroke(); // marks a friend
+      shadow(X, Y, 0.9);
+      const r = sprite(fl > 0 && fl < 110 ? S.flash(k) : S.creature(k), X, Y, 0.86, pet.k === 'owl' ? Math.round(beat * 1.4) - 2 : beat < -0.4 ? -1 : 0, pal.lean < 0), mhp = G.petStats(run).mhp;
+      if (pet.hp < mhp) { const bw = T * 0.6, bx = Math.round((X + 0.5) * T - cam.x - bw / 2), by = r.Y - 2 * px; g.fillStyle = '#150c14'; g.fillRect(bx - px, by - px, bw + 2 * px, 4 * px); g.fillStyle = '#5fb8a6'; g.fillRect(bx, by, Math.max(px, (bw * pet.hp) / mhp), 2 * px); }
+    };
+    let done = false, petDone = !pet;
     for (const f of order) {
+      if (!petDone && f.y > pet.y) { if (!done && h.y <= pet.y) { drawHero(); done = true; } drawPet(); petDone = true; }
       const p = pos.get(f.id); if (!p) continue;
       if (!done && f.y > h.y) { drawHero(); done = true; }
       p.x += (f.x - p.x) * ease * 0.8; p.y += (f.y - p.y) * ease * 0.8; p.lx *= 1 - ease; p.ly *= 1 - ease;
@@ -234,6 +253,8 @@ export function createView(cv) {
       if (f.hp < f.mhp || boss) { g.fillStyle = '#150c14'; g.fillRect(bx - px, by - px, bw + 2 * px, 4 * px); g.fillStyle = '#d8433f'; g.fillRect(bx, by, Math.max(px, (bw * f.hp) / f.mhp), 2 * px); }
       if (f.weak) pip(bx - 2 * px, by + px, f.weak);
     }
+    if (!done && !petDone && h.y <= pet.y) { drawHero(); done = true; }
+    if (!petDone) drawPet();
     if (!done) drawHero();
     for (let i = fx.length - 1; i >= 0; i--) { const e = fx[i], k = (now - e.at) / e.life; if (k >= 1) fx.splice(i, 1); else if (k >= 0) { g.save(); e.draw(k); g.restore(); } }
     g.globalAlpha = 1;
