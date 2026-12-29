@@ -1,5 +1,5 @@
 // Draws a run on a canvas and turns engine events into motion.
-import { TYPE, FOES, BIOMES, MARK } from './data.js';
+import { TYPE, FOES, BIOMES, CLASSES, MARK } from './data.js';
 import * as G from './engine.js';
 import * as S from './sprites.js';
 import { play } from './audio.js';
@@ -13,6 +13,7 @@ export function createView(cv) {
   let px = 4, T = 64, vw = 0, vh = 0, padT = 0, padB = 0, run = null, aim = null, shake = 0, hurtAt = -1e9;
   const cam = { x: 0, y: 0 }, pos = new Map(), fx = [], hero = { x: 0, y: 0, lx: 0, ly: 0, flash: -1e9, lean: 1 }, pal = { x: 0, y: 0, lx: 0, ly: 0, flash: -1e9, lean: 1 };
   let now = performance.now();
+  const look = () => CLASSES[run.cls].sprite;
   const add = (delay, life, draw) => fx.push({ at: now + delay, life, draw });
 
   function resize() {
@@ -79,13 +80,27 @@ export function createView(cv) {
         const a0 = Math.atan2(dy, dx) - 1.2;
         add(0, 170, k => { g.globalAlpha = 1 - k; g.strokeStyle = c.color; g.lineWidth = px * 2.5 * (1 - k * 0.6); g.beginPath(); g.arc((h.x + dx * 0.55 + 0.5) * T - cam.x, (h.y + dy * 0.55 + 0.5) * T - cam.y, T * 0.55, a0, a0 + 2.4 * Math.min(1, k * 2.4)); g.stroke(); });
       } else if (e.e === 'leap') { // streaks along the way in
-        play('leap'); const spr = S.creature('hero'), n = Math.abs(e.x - e.x0) + Math.abs(e.y - e.y0);
+        play('leap'); const spr = S.creature(look()), n = Math.abs(e.x - e.x0) + Math.abs(e.y - e.y0);
         for (let i = 0; i < n * 2; i++) { const X = e.x0 + ((e.x - e.x0) * i) / (n * 2), Y = e.y0 + ((e.y - e.y0) * i) / (n * 2); add(i * 18, 240, k => { g.globalAlpha = (1 - k) * 0.5; g.drawImage(spr, snapPx((X + 0.5) * T - cam.x) - (spr.width * px) / 2, snapPx((Y + 1) * T - cam.y) - spr.height * px, spr.width * px, spr.height * px); }); }
         d += 70;
       } else if (e.e === 'mark') { // rings close on the foe
         play('mark', d); add(d, 260, k => { g.globalAlpha = 1 - k * 0.6; g.strokeStyle = GOLD; g.lineWidth = px * 2; g.beginPath(); g.arc((e.x + 0.5) * T - cam.x, (e.y + 0.5) * T - cam.y, T * (1.1 - k * 0.7), 0, 7); g.stroke(); });
       } else if (e.e === 'finish') { play('finish'); float('Finisher', e.x, e.y - 0.75, GOLD, d, 1.05); burst(e.x, e.y, [GOLD, '#fff6d2', '#fff'], 22, d, 1.5); shake = Math.max(shake, 7);
       } else if (e.e === 'push') { if (e.slam) { float('Stunned', e.x, e.y + 0.5, '#f3e6d0', d + 120, 0.75); burst(e.x, e.y, ['#c9b59f', '#fff'], 10, d + 90, 0.8); }
+      } else if (e.e === 'skill') { // a flash in the hero's colour, then what the skill does
+        const c = CLASSES[run.cls].color; play(e.id);
+        float(CLASSES[run.cls].skill.name, h.x, h.y - 0.6, c, 0, 1.25); burst(h.x, h.y, [c, '#fff'], 18, 0, 1.2);
+        if (e.id === 'slam') { shake = Math.max(shake, 8); add(0, 300, k => { g.globalAlpha = 1 - k; g.strokeStyle = '#f3e6d0'; g.lineWidth = px * 4 * (1 - k); g.beginPath(); g.arc((e.x + 0.5) * T - cam.x, (e.y + 0.5) * T - cam.y, T * (0.3 + 1.5 * Math.sqrt(k)), 0, 7); g.stroke(); }); }
+        if (e.id === 'vanish') for (let i = 0; i < 9; i++) add(i * 12, 520, k => { g.globalAlpha = (1 - k) * 0.65; g.fillStyle = i % 2 ? '#64405f' : '#a86a9a'; g.beginPath(); g.arc((e.x + 0.5 + Math.cos(i * 2.4) * k * 1.1) * T - cam.x, (e.y + 0.5 + Math.sin(i * 2.4) * k * 1.1) * T - cam.y, T * 0.32 * (1 - k * 0.5), 0, 7); g.fill(); });
+        if (e.id === 'howl') for (let i = 0; i < 3; i++) add(i * 90, 420, k => { g.globalAlpha = (1 - k) * 0.8; g.strokeStyle = c; g.lineWidth = px * 2; g.beginPath(); g.arc((e.x + 0.5) * T - cam.x, (e.y + 0.5) * T - cam.y, T * (0.4 + k * 3), 0, 7); g.stroke(); });
+        d += 90;
+      } else if (e.e === 'shot') { d += 60; const c = TYPE[e.type]; bolt(e.x0, e.y0, e.x, e.y, c.color, d); bolt(e.x0, e.y0, e.x, e.y, '#fff', d); setTimeout(() => play(e.type), d);
+      } else if (e.e === 'ring') { // one wave per element
+        d += 110; const c = TYPE[e.type]; shake = Math.max(shake, 5); setTimeout(() => play(e.type), d);
+        add(d, 380, k => { const r = T * (0.3 + (e.r + 0.4) * Math.sqrt(k)); g.globalAlpha = (1 - k) * 0.35; g.fillStyle = c.color; g.beginPath(); g.arc((e.x + 0.5) * T - cam.x, (e.y + 0.5) * T - cam.y, r, 0, 7); g.fill(); g.globalAlpha = 1 - k; g.strokeStyle = c.color; g.lineWidth = px * 3; g.stroke(); });
+      } else if (e.e === 'ambush') { float('Ambush', e.x, e.y - 0.75, '#e9a8d8', d, 1.05); shake = Math.max(shake, 6); play('finish');
+      } else if (e.e === 'block') { play('steel'); float('Blocked', h.x, h.y - 0.2, '#f3e6d0', d, 0.85); burst(h.x, h.y, ['#f3e6d0', '#9d97a3'], 8, d, 0.8);
+      } else if (e.e === 'charged') { setTimeout(() => play('full'), d + 120); burst(h.x, h.y, [CLASSES[run.cls].color, '#fff'], 14, d + 80, 0.9);
       } else if (e.e === 'surge') { // the next weapon in the volley
         d += 85; volley++;
         const c = TYPE[e.type], w = run.slots[e.type], a = volley * 2.1, spr = S.weapon(w.shape, c.color, c.dark);
@@ -242,8 +257,12 @@ export function createView(cv) {
       }
       shadow(hero.x, hero.y); const X = hero.x + hero.lx, Y = hero.y + hero.ly, w = run.slots[arm], fl = now - hero.flash;
       const bob = Math.hypot(h.x - hero.x, h.y - hero.y) > 0.08 ? -2 : beat > 0.4 ? -1 : 0;
-      sprite(fl > 0 && fl < 110 ? S.flash('hero') : S.creature('hero'), X, Y, 1, bob, hero.lean < 0);
+      if (run.rage > 0) { g.fillStyle = '#ff8a3d'; for (let i = 0; i < 10; i++) { const q = calm ? 0.4 : (now / 520 + i * 0.37) % 1; g.globalAlpha = 1 - q; g.fillStyle = i % 2 ? '#ff8a3d' : '#ffdf4f'; g.fillRect(snapPx((X + 0.12 + ((i * 7) % 10) / 13) * T - cam.x), snapPx((Y + 0.9 - q * 1.05) * T - cam.y), px * 2, px * 2); } g.globalAlpha = 1; }
+      if (run.hidden > 0) g.globalAlpha = 0.42;
+      sprite(fl > 0 && fl < 110 ? S.flash(look()) : S.creature(look()), X, Y, 1, bob, hero.lean < 0);
       if (w) sprite(S.weapon(w.shape, c.color, c.dark), X + 0.36 * hero.lean, Y - 0.1, 0.7, bob, hero.lean < 0);
+      g.globalAlpha = 1;
+      if (run.block > 0) sprite(S.item('shield'), X - 0.3 * hero.lean, Y - 0.02, 0.6, 0);
     };
     const pet = G.livePet(run);
     const drawPet = () => {
@@ -251,7 +270,7 @@ export function createView(cv) {
       if (Math.abs(pet.x - pal.x) > 0.3) pal.lean = Math.sign(pet.x - pal.x);
       pal.x += (pet.x - pal.x) * ease * 0.85; pal.y += (pet.y - pal.y) * ease * 0.85; pal.lx *= 1 - ease; pal.ly *= 1 - ease;
       const X = pal.x + pal.lx, Y = pal.y + pal.ly, fl = now - pal.flash, k = pet.k === 'golem' ? 'mossgolem' : pet.k;
-      g.strokeStyle = 'rgba(191,245,228,.75)'; g.lineWidth = px; g.beginPath(); g.ellipse((X + 0.5) * T - cam.x, (Y + 0.87) * T - cam.y, T * 0.4, T * 0.14, 0, 0, 7); g.stroke(); // marks a friend
+      g.strokeStyle = run.howl > 0 ? GOLD : 'rgba(191,245,228,.75)'; g.lineWidth = run.howl > 0 ? px * 2 : px; g.beginPath(); g.ellipse((X + 0.5) * T - cam.x, (Y + 0.87) * T - cam.y, T * 0.4, T * 0.14, 0, 0, 7); g.stroke(); // marks a friend
       shadow(X, Y, 0.9);
       const r = sprite(fl > 0 && fl < 110 ? S.flash(k) : S.creature(k), X, Y, 0.86, pet.k === 'owl' ? Math.round(beat * 1.4) - 2 : beat < -0.4 ? -1 : 0, pal.lean < 0), mhp = G.petStats(run).mhp;
       if (run.stance === 'defend') sprite(S.item('shield'), X + 0.3, Y - 0.04, 0.44, 0);
@@ -313,7 +332,7 @@ export function createView(cv) {
 }
 
 // The title picture: a moonlit hill with a lit doorway, at 1/3 scale pixels.
-export function drawTitle(cv) {
+export function drawTitle(cv, who = 'hero') {
   const r = cv.getBoundingClientRect(); if (!r.width) return;
   const s = 3, w = Math.ceil(r.width / s), h = Math.ceil(r.height / s); cv.width = w; cv.height = h;
   const g = cv.getContext('2d'), R = (x, y, a, b, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(a), Math.round(b)); };
@@ -334,7 +353,7 @@ export function drawTitle(cv) {
   for (const sx of [-1, 1]) { const x = cx + sx * 27; R(x - 1, gy + 12, 3, 16, '#6b4229'); R(x - 2, gy + 6, 5, 6, '#ff8a3d'); R(x - 1, gy + 8, 3, 3, '#ffdf4f'); }
   const put = (img, x, y, k = 1) => g.drawImage(img, Math.round(x - (img.width * k) / 2), Math.round(y - img.height * k), img.width * k, img.height * k);
   g.imageSmoothingEnabled = false;
-  put(S.creature('hero'), cx, gy + dh + 23, 2);
+  put(S.creature(who), cx, gy + dh + 23, 2);
   put(S.weapon('sword', TYPE.steel.color, TYPE.steel.dark), cx + 17, gy + dh + 15, 1);
   put(S.creature('bat'), cx - w * 0.36, h * 0.32); put(S.creature('bat'), cx + w * 0.36, h * 0.4);
   put(S.creature('skeleton'), cx - w * 0.33, h * 0.71); put(S.creature('slime'), cx + w * 0.34, h * 0.72);

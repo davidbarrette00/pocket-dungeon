@@ -1,9 +1,9 @@
 // A simple player used by the tests and the balance report.
-import { TYPES, FOES, SANCTUM, sanctumCost } from '../js/data.js';
+import { TYPES, FOES, CLASSES, SANCTUM, sanctumCost } from '../js/data.js';
 import * as G from '../js/engine.js';
 const I = (x, y) => y * G.W + x;
-export function playRun(profile, seed, tier = 0, maxTurns = 3000, pal = null, careful = true) {
-  const run = G.newRun(profile, seed, tier, profile.friends?.[seed % (profile.friends.length || 1)]);
+export function playRun(profile, seed, tier = 0, maxTurns = 3000, pal = null, careful = true, cls = 'warrior') {
+  const run = G.newRun(profile, seed, tier, profile.friends?.[seed % (profile.friends.length || 1)], cls);
   if (pal) { run.pet = { k: pal, lvl: 1, extra: 0, hp: 9, x: -9, y: -9, cd: 0 }; run.floor = 0; G.nextFloor(run); }
   let n = 0;
   while (run.phase !== 'dead' && run.phase !== 'won' && n++ < maxTurns) {
@@ -45,6 +45,10 @@ export function decide(run) {
     if ((hits.length > 1 || hits.some(f => FOES[f.k].boss || f.elite)) && !(id === 'acid' && hits.some(f => f.acid))) return item(id, at);
   }
   if (has('smoke') >= 0 && near.length > 1 && h.hp < h.mhp * 0.5) return item('smoke');
+  if (G.canSkill(run) && near.length) { // when it helps: a crowd, a big foe, or trouble
+    const beside = near.some(f => Math.abs(f.x - h.x) + Math.abs(f.y - h.y) === 1), n = G.skillFoes(run)?.length ?? near.length, id = CLASSES[run.cls].skill.id;
+    if ((n > 1 || big || h.hp < h.mhp * 0.5) && (id !== 'rampage' || beside) && !run.hidden) return { t: 'skill' };
+  }
   const best = G.DIRS.map(([dx, dy]) => ({ dx, dy, s: G.plan(run, dx, dy)?.score || 0 })).sort((a, b) => b.s - a.s)[0];
   if (best.s) return { t: 'move', dx: best.dx, dy: best.dy };
   const go = p => { const s = p && G.pathStep(run, p.x, p.y); return s && { t: 'move', dx: s[0], dy: s[1], walk: true }; };

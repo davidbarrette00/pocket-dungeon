@@ -13,6 +13,7 @@ After the first visit it works offline. Progress is saved on that phone only.
 
 ## How it plays
 
+- Pick one of six heroes: Warrior, Ranger, Mage, Rogue, Beastmaster or Berserker. Each has their own weapons, health, strength and *skill*, the round button on the right, which strikes and kills charge. The last three unlock by playing.
 - Swipe to step, swipe at a foe to strike. Foes move only when you do.
 - **Steel** crits, **Fire** burns, **Frost** freezes and cancels attacks, **Storm** arcs. Each has one weapon slot, and the hero always strikes with the best weapon for the foe. The mark by a foe shows its weakness.
 - Hits from range *mark* a foe, up to twice, and the next close strike uses the marks for far more damage. A foe with two marks can be leapt at from three tiles away, and is knocked back. Wands and javelins are weaker up close.
@@ -27,8 +28,8 @@ Plain JavaScript, no dependencies. All content and balance numbers are in `js/da
 
 ```
 npm start          # serve locally
+npm run balance    # how far a careful bot gets, run by run; add a depth and a hero: npm run balance -- 0 mage
 npm test           # rules, map generation, full simulated runs
-npm run balance    # how far a careful bot gets, run by run
 npm run build      # run after every change: stamps sw.js so phones pick up the update
                    # for a push that goes live, first raise RELEASE in js/version.js
 ```

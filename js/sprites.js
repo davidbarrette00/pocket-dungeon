@@ -6,6 +6,11 @@ const PAL = {
 };
 const HALF = {
   hero: `.....rr|....rrr|...rrrr|...rkkk|..rrksk|..rrkkk|...rRRR|..RrrRR|.gRrrrr|.gwRrrn|.sgRrny|...Rrrr|...Nn..|...NN..`,
+  ranger: `.......|....Eee|...Eeee|..Eeeee|..Eesss|..Eesks|...Esss|..EeEnn|.sEeenE|.sEeeny|.s.eeNN|...NnnN|...nn..|..NNN..`,
+  mage: `......b|.....bb|....Bbb|...Bbbb|...Bbyy|BBbbbbb|...ssks|...swww|..Bwwww|.bBbwww|.sBbbww|..Bbbby|..Bbbbb|.BBBbbb`,
+  rogue: `.......|....PPP|...Pppp|..Ppppp|..Pkkkk|..PkWkk|..Ppppp|...Prrr|..GPprr|.gGPppp|.W.PpGy|.W.GGGG|...GG..|..GGG..`,
+  tamer: `..nn...|..nNnnn|..nnnnn|..nwwww|..nssss|..nskss|..nssss|...wwww|..nwnnn|.snnnnE|.snNnyE|...NnnN|...nn..|..NNN..`,
+  berserker: `.w.....|.wv.GGG|..vGggg|...gggg|...ssss|...skss|...oooo|..soOoo|.sssooo|.ssssos|.s.ssss|...NnnN|...RR..|..NNN..`,
   rat: `.......|.......|.nn....|.nsn...|.nnnnnn|..nnnnn|..nrnnn|..nnnnn|...nnnw|..NnnnN|.NNnnnn|.NNnnvv|..NNnvv|..s.s..`,
   bat: `.......|.......|P.....P|PP...PP|pPP..pp|pPPPppp|PpPPpyp|P.PPppp|..P.Ppw|....PPp|.....PP|......P|.......|.......`,
   skeleton: `...wwww|..wwwww|..wwwww|..wkkww|..wkrwk|...wwww|...wkwk|.....vv|..wwvww|.w..vww|.w.vvww|.v...vv|...ww..|..vv...`,
@@ -60,6 +65,11 @@ Object.assign(ITEM, {
   shield: `.vvvvvvvvv.|.vwwwwGGGv.|.vwwwwGGGv.|.vwwwwGGGv.|.vwwwwGGGv.|.vwwwwGGGv.|..vwwwGGv..|..vwwwGGv..|...vwwGv...|....vGv....|.....v.....`,
   boot: `...nnnn....|...nnnN....|v..nnnN....|...nnnN....|vv.nnnN....|...nnnnn...|v..nnnnnnn.|...nnnnnnnn|...NNNNNNNN|...vv...vvv|...........`,
   target: `....rrr....|..rrwwwrr..|.rwwwwwwwr.|.rwwrrrwwr.|rwwrwwwrwwr|rwwrwrwrwwr|rwwrwwwrwwr|.rwwrrrwwr.|.rwwwwwwwr.|..rrwwwrr..|....rrr....`,
+  arrows: `......www..|.......ww..|..ww..n.w..|...w.n.....|..n.n...www|.n.n.....ww|n.n...ww.nw|.n...n.w.n.|....n.n..n.|...n.n..n..|..n.n..n...`,
+  nova: `.....y.....|.b...y...o.|..b..y..o..|...b...o...|.....W.....|yyy.WWW.yyy|.....W.....|...o...b...|..o..y..b..|.o...y...b.|.....y.....`,
+  mask: `...........|.pp.....pp.|.ppppppppp.|ppppppppppp|ppWWpppWWpp|ppkWWpWWkpp|.pppppppppP|.ppppPppppP|..ppP.PppP.|...........|...........`,
+  paw: `...nn.nn...|...nn.nn...|nn.nn.nn.nn|nn.......nn|nn..nnn..nn|...nnnnn...|..nnnnnnn..|..nnnnnnnN.|..nnnnnnN..|...nn.nn...|...........`,
+  rage: `.....r.....|....rr...r.|.r..rrr..r.|.rr.rorr.rr|.rrrroorrrr|rrroroooror|rrooooyooor|rrooyyyyoor|.rooyWyyor.|..royWyor..|...rryrr...`,
   meat: `...........|.....oooo..|....oooooo.|...ooOoooo.|...ooooooO.|...oooooOO.|....oooOO..|...voOOO...|..vv.......|wvv........|.w.........`,
   note: `....tttttt.|....tttttt.|....t....t.|....t....t.|....t....t.|....t....t.|..ttt..ttt.|.tttt.tttt.|.tttt.tttt.|..tt...tt..|...........`,
   star: `.....y.....|.....y.....|....yyy....|....yyy....|yyyyyyyyyyy|.yyyyyyyyy.|..yyyyyyy..|..yyyyyyY..|.yyyy.yyyY.|.yyy...yYY.|.y.......Y.`,

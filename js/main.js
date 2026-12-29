@@ -1,4 +1,4 @@
-import { TYPES, TYPE, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, STANCES, MARK, MODES, sanctumCost } from './data.js';
+import { TYPES, TYPE, SHAPES, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, STANCES, CLASSES, MARK, MODES, sanctumCost } from './data.js';
 import * as G from './engine.js';
 import * as S from './sprites.js';
 import { createView, drawTitle, petSprite } from './view.js';
@@ -33,13 +33,16 @@ const wimg = (w, cls = '') => img(S.weapon(w.shape, TYPE[w.type].color, TYPE[w.t
 const glyph = (t, cls = '') => img(S.glyph(t, TYPE[t].color, TYPE[t].dark), cls);
 const num = (n, cls = '') => `<span class="num ${cls}">${n}</span>`;
 const sword = () => img(S.weapon('sword', TYPE.steel.color, TYPE.steel.dark), 'ic');
-const ICONS = { might: sword, wrath: sword, vital: 'heart', vigor: 'heart', guard: 'shield', ward: 'shield', dodge: 'boot', crit: 'target', feast: 'meat', greed: 'gold', purse: 'gold', rhythm: 'note', flask: 'potion', arsenal: 'chest', fortune: 'star', insight: 'eye', phoenix: 'sun', hunter: 'target', quick: 'eye', whistle: () => img(petSprite('fox'), 'ic'), kin: () => img(petSprite('owl'), 'ic'), bond: () => img(petSprite(run?.pet?.k || 'wolf'), 'ic') };
+const ICONS = { might: sword, wrath: sword, vital: 'heart', vigor: 'heart', guard: 'shield', ward: 'shield', dodge: 'boot', crit: 'target', feast: 'meat', greed: 'gold', purse: 'gold', rhythm: 'note', flask: 'potion', arsenal: 'chest', fortune: 'star', insight: 'eye', phoenix: 'sun', hunter: 'target', quick: 'eye', focus: 'star', spikes: 'shield', bulwark: 'shield', eagle: 'target', barrage: 'arrows', wide: 'nova', overflow: 'nova', shadow: 'mask', cutthroat: 'mask', pack: 'paw', treats: 'bandage', blood: 'rage', scars: 'heart', whistle: () => img(petSprite('fox'), 'ic'), kin: () => img(petSprite('owl'), 'ic'), bond: () => img(petSprite(run?.pet?.k || 'wolf'), 'ic') };
 const icon = id => (TYPE[id] ? glyph(id, 'ic') : typeof ICONS[id] === 'function' ? ICONS[id]() : img(S.item(ICONS[id]), 'ic'));
+const face = (id, cls = '') => img(S.creature(CLASSES[id].sprite), cls);
+const myHero = () => (CLASSES[profile.cls] && G.unlocked(profile, profile.cls) ? profile.cls : 'warrior');
+const poster = () => drawTitle($('poster'), CLASSES[run?.cls || myHero()].sprite);
 const view = createView($('board'));
 
 function show(id) {
   for (const s of ['title', 'sanctum', 'options', 'game']) $(s).hidden = s !== id;
-  if (id === 'title') drawTitle($('poster'));
+  if (id === 'title') poster();
   if (id === 'game') view.resize();
 }
 let sheetAct = null;
@@ -74,7 +77,7 @@ $('menu').addEventListener('click', e => {
   if (a === 'new') begin(); if (a === 'go') resume(); if (a === 'sanctum') sanctum(title); if (a === 'options') options(title); if (a === 'help') help(title);
   if (a === 'tier') { tierPick = (tierPick + 1) % (profile.tier + 1); title(); }
   if (a === 'fresh') sheet(`<div class="ttl"><h2>Start over?</h2><p>This ends your run on floor ${run.floor}. You keep your moonstones and upgrades.</p></div><div class="row even"><button data-a="no">Cancel</button><button class="main" data-a="yes">New run</button></div>`,
-    c => { if (c === 'no') return closeSheet(); G.giveUp(run); G.bank(profile, run); run = null; begin(); });
+    c => { if (c === 'no') return closeSheet(); G.giveUp(run); G.bank(profile, run); run = null; save(); title(); begin(); });
 });
 const GROUPS = [['Damage', ['wrath', 'steel', 'fire', 'frost', 'storm']], ['Survival', ['vigor', 'ward', 'flask', 'phoenix']], ['Companions', ['whistle', 'kin']], ['Fortune', ['purse', 'fortune', 'arsenal', 'insight']]];
 let leave = title; // where the Upgrades and Options screens go back to
@@ -118,33 +121,51 @@ $('options').addEventListener('click', e => {
   options();
 });
 function news(since, then) {
-  const pic = k => (k === 'sword' ? sword() : img(COMPANIONS[k] ? petSprite(k) : S.item(k)));
+  const pic = k => (k === 'sword' ? sword() : CLASSES[k] ? face(k) : img(COMPANIONS[k] ? petSprite(k) : S.item(k)));
   sheet(`<div class="ttl"><h2>What's new</h2><p>Version ${RELEASE}</p></div><ul class="how">${NEWS.filter(n => n[0] > since).slice(-7).map(([, k, t]) => `<li>${pic(k)}<span>${t}</span></li>`).join('')}</ul><button class="main stick" data-a="ok">Got it</button>`, then);
 }
 function help(then) {
   seenHelp = true; save();
   const li = (pic, t) => `<li>${pic}<span>${t}</span></li>`;
   sheet(`<h2>How to play</h2><ul class="how">` +
-    li(img(S.creature('hero')), '<b>Swipe</b> to step or strike. <b>Tap</b> a tile to walk there. Tap yourself to wait. Foes move only when you do.') +
+    li(face(run?.cls || myHero()), '<b>Swipe</b> to step or strike. <b>Tap</b> a tile to walk there. Tap yourself to wait. Foes move only when you do.') +
     li(glyph('frost'), 'The mark by a foe is its <b>weakness</b>. You always strike with the best weapon you carry for that foe.') +
     li(img(S.item('target')), '<b>Shoot first, then close in.</b> A hit from range marks a foe, up to twice. Your next close strike uses the marks for far more damage. With two marks you leap at it and knock it back.') +
     li(img(S.item('note')), 'Every strike builds <b>flow</b>, twice as fast on a weakness. When it is full, your next strike is a <b>Surge</b>: all your weapons hit at once.') +
+    li(img(S.item(CLASSES[run?.cls || myHero()].skill.icon)), 'Each hero has a <b>skill</b>, the round button on the right. Strikes and kills charge it.') +
     li(img(petSprite('wolf')), 'Open a cage to free a <b>companion</b>. It fights by itself. Tap its picture to switch between <b>attack</b> and <b>defend</b>. If it dies, it is gone for good.') +
     li('<span class="sq"></span>', '<b>Red tiles</b> are about to be hit. Step off, or freeze the attacker with Frost.') +
     li(img(S.item('bomb')), 'Your <b>bag</b> holds three kinds of item. Tap one to use it. Tap a thrown item twice, or pick a tile.') +
     li(img(S.item('gold')), '<b>Gold</b> buys weapon and attribute upgrades at camp, for this run.') +
     li(img(S.item('stone')), '<b>Moonstones</b> survive death. Spend them under <b>Upgrades</b> in the main menu to get stronger for good.') +
-    `</ul><button class="main" data-a="ok">Got it</button>`, () => then());
+    `</ul><button class="main stick" data-a="ok">Got it</button>`, () => then());
 }
 
 // ---------- the run ----------
-function begin(friend) {
-  const pals = G.upLevel(profile, 'whistle') ? profile.friends : [];
-  if (!friend && pals.length > 1) { // the whistle calls any companion you have rescued before
-    return sheet(`<div class="ttl"><h2>Who comes along?</h2></div><div class="opts">${pals.map(k => opt(k, img(petSprite(k)), COMPANIONS[k].name, COMPANIONS[k].role)).join('')}</div>`, k => begin(k));
-  }
-  run = G.newRun(profile, undefined, tierPick, friend || pals[0]); run.mode = mode; save();
-  resume(); if (!seenHelp) help(() => { closeSheet(); });
+// Pick a hero, and a companion if the Whistle or the Beastmaster can call one.
+let palPick = null;
+function begin(id = myHero()) {
+  const C = CLASSES[id], open = G.unlocked(profile, id), own = id === 'tamer', best = profile.heroes?.[id] || 0, u = C.unlock;
+  const pals = own ? [...new Set(['wolf', ...profile.friends])] : G.upLevel(profile, 'whistle') ? profile.friends : [];
+  if (!pals.includes(palPick)) palPick = pals[0] || null;
+  const have = u && Math.min(u.n, Math.max(profile[u.stat] || 0, u.stat === 'rescued' ? profile.friends.length : 0));
+  sheet(`<div class="ttl"><h2>Choose your hero</h2></div>
+    <div class="heroes" role="radiogroup" aria-label="Hero">${Object.entries(CLASSES).map(([k, c]) => `<button role="radio" aria-checked="${k === id}" data-a="see" data-v="${k}" style="--c:${c.color}" class="${G.unlocked(profile, k) ? '' : 'shut'}">${face(k)}<strong>${c.name}</strong>${(profile.heroes?.[k] || 0) > FLOORS ? img(S.item('star'), 'won') : ''}</button>`).join('')}</div>
+    <div class="about" style="--c:${C.color}">
+      <div class="hd"><span>${img(S.item('heart'))}${G.startHealth(profile, id)} health</span>${TYPES.filter(t => C.start[t]).map(t => `<span>${img(S.weapon(C.start[t], TYPE[t].color, TYPE[t].dark))}${SHAPES[t].find(s => s.id === C.start[t]).name}</span>`).join('')}</div>
+      <p>${C.perk}.</p>
+      <div class="sk"><i>${img(S.item(C.skill.icon))}</i><span class="tx"><strong>${C.skill.name}</strong><small>${C.skill.desc}.</small></span></div>
+      ${open && best ? `<p class="best">${best > FLOORS ? 'Has cleared the dungeon' : `Best with this hero: floor ${best}`}</p>` : ''}
+    </div>
+    ${pals.length ? `<div class="sec"${open ? '' : ' style="visibility:hidden"'}><h3>${pals.length > 1 ? 'Who comes along?' : `${COMPANIONS[pals[0]].name} comes along`}</h3>${pals.length > 1 ? `<div class="pals" role="radiogroup" aria-label="Companion">${pals.map(k => `<button role="radio" aria-checked="${k === palPick}" data-a="pal" data-v="${k}" aria-label="${COMPANIONS[k].name}">${img(petSprite(k))}</button>`).join('')}</div><p>${COMPANIONS[palPick].name}. ${COMPANIONS[palPick].role}.</p>` : ''}</div>` : ''}
+    <div class="row stick"><button data-a="back">Back</button><button class="main" data-a="start" ${open ? '' : 'disabled'}>${open ? 'Start' : `${u.text} <small>${u.stat === 'best' ? `Your best is ${have}` : `${have} so far`}</small>`}</button></div>`,
+  (a, v) => {
+    if (a === 'see') return begin(v);
+    if (a === 'pal') { palPick = v; return begin(id); }
+    if (a === 'back') return title();
+    profile.cls = id; run = G.newRun(profile, undefined, tierPick, palPick, id); run.mode = mode; save();
+    resume(); if (!seenHelp) help(() => { closeSheet(); });
+  });
 }
 function resume(quiet) { closeSheet(); setAim(null); G.ready(run); show('game'); view.setRun(run); hud(); if (!quiet) announce(); next(); }
 const announce = () => toast(G.isBossFloor(run) ? `<b>${FOES[G.biome(run).boss].name}</b>Boss floor` : `<b>${G.biome(run).name}</b>Floor ${run.floor}`);
@@ -162,6 +183,10 @@ function hud() {
     $('pal').setAttribute('aria-label', `${COMPANIONS[p.k].name}, ${p.hp} health. ${STANCES[run.stance].name}: ${STANCES[run.stance].desc}. Tap to switch`);
     $('pal').innerHTML = `${img(petSprite(p.k))}<span><strong>${STANCES[run.stance].name}</strong><span class="bar"><b style="transform:scaleX(${left})"></b></span></span>${run.stance === 'attack' ? sword() : img(S.item('shield'), 'ic')}`;
   }
+  const sk = G.hero(run).skill, on = run.rage || run.hidden || run.howl || 0;
+  $('skill').className = G.skillReady(run) ? 'full' : on ? 'busy' : ''; $('skill').style = `--c:${G.hero(run).color};--k:${run.charge / G.skillNeed(run)}`;
+  $('skill').innerHTML = `<span>${img(S.item(sk.icon))}</span>${on ? num(on) : ''}`;
+  $('skill').setAttribute('aria-label', `${sk.name}: ${sk.desc}. ${G.skillReady(run) ? 'Ready' : `Charge ${run.charge} of ${G.skillNeed(run)}`}`);
   $('lvl').firstChild.textContent = `Level ${h.lvl}`; scale('xpbar', h.xp / G.xpNeed(h.lvl));
   $('flow').className = ready ? 'full' : ''; $('flow').innerHTML = Array.from({ length: G.flowMax(run) }, (_, i) => `<i class="${i < run.flow ? 'on' : ''}"></i>`).join('');
   $('flow').setAttribute('aria-label', ready ? 'Surge ready' : `Flow ${run.flow} of ${G.flowMax(run)}`);
@@ -198,6 +223,12 @@ function useItem(i) {
   if (aim?.i === i) { const at = aim.at; if (at) { setAim(null); doAct({ t: 'item', i, ...at }); } else { setAim(null); hud(); } return; }
   play('tap'); setAim({ i, id: s.id, at: G.bestAim(run, s.id) }); hud();
 }
+function useSkill() {
+  if (!run || !$('sheet').hidden || busy) return;
+  const sk = G.hero(run).skill, left = G.skillNeed(run) - run.charge; stopWalk();
+  if (G.canSkill(run)) return void doAct({ t: 'skill' });
+  play('tap'); toast(`<b>${sk.name}</b>${left > 0 ? `Charges as you fight: ${run.charge} of ${G.skillNeed(run)}` : 'No foe in reach'}`);
+}
 let busy = false; // short pause so the last blow is seen before a sheet covers it
 function doAct(a) {
   if (!run || busy || $('game').hidden || !$('sheet').hidden || run.phase !== 'play' || run.queue.length) return false;
@@ -222,7 +253,7 @@ const opt = (a, pic, name, desc, more = '', v = '', off = false) => `<button cla
 function level() {
   const q = run.queue[0];
   sheet(`<div class="ttl"><h2>${q.shrine ? 'A quiet shrine' : `Level ${run.hero.lvl}`}</h2><p>Choose one for the rest of this run.</p></div><div class="opts">` +
-    q.opts.map((id, i) => opt(i, icon(id), BOONS[id].name, BOONS[id].desc, run.boons[id] ? `<small>Have ${run.boons[id]}</small>` : '')).join('') + '</div>',
+    q.opts.map((id, i) => opt(i, icon(id), BOONS[id].name, BOONS[id].desc, run.boons[id] ? `<small>Have ${run.boons[id]}</small>` : BOONS[id].cls || BOONS[id].skill ? face(run.cls, 'own') : '')).join('') + '</div>',
   a => { G.choose(run, +a); play('level'); after(); });
 }
 const versus = (w, old) => { const d = old ? G.shownPower(w) - G.shownPower(old) : 0; return d ? num((d > 0 ? '+' : '') + d, d > 0 ? 'up' : 'dn') : ''; };
@@ -252,7 +283,7 @@ function gear() {
   stopWalk(); setAim(null);
   sheet(`<div class="ttl"><h2>Your gear</h2><p>You strike with whichever weapon suits the foe best.</p></div><div class="sec">${arms()}</div><button class="main" data-a="ok">Close</button>`, () => { closeSheet(); hud(); });
 }
-const arms = () => (run.pet ? `<div class="mine">${img(petSprite(run.pet.k))}<span class="tx"><strong>${COMPANIONS[run.pet.k].name}</strong><small>${COMPANIONS[run.pet.k].role}. ${petLine(run.pet)}</small></span></div>` : '') + TYPES.filter(t => run.slots[t]).map(t => { const w = run.slots[t]; return `<div class="mine">${wimg(w)}<span class="tx"><strong>${G.weaponName(w)}</strong><small>${[TYPE[t].perk, ...G.weaponTraits(w)].join('. ')}</small></span>${num(G.shownPower(w))}</div>`; }).join('');
+const arms = () => `<div class="mine">${face(run.cls)}<span class="tx"><strong>${G.hero(run).name}</strong><small>${G.hero(run).perk}. ${G.hero(run).skill.name}: ${G.hero(run).skill.desc.replace(/^./, c => c.toLowerCase())}.</small></span></div>` + (run.pet ? `<div class="mine">${img(petSprite(run.pet.k))}<span class="tx"><strong>${COMPANIONS[run.pet.k].name}</strong><small>${COMPANIONS[run.pet.k].role}. ${petLine(run.pet)}</small></span></div>` : '') + TYPES.filter(t => run.slots[t]).map(t => { const w = run.slots[t]; return `<div class="mine">${wimg(w)}<span class="tx"><strong>${G.weaponName(w)}</strong><small>${[TYPE[t].perk, ...G.weaponTraits(w)].join('. ')}</small></span>${num(G.shownPower(w))}</div>`; }).join('');
 function camp() {
   const c = run.camp, h = run.hero, w = c.offer, poor = n => run.gold < n, top = document.querySelector('#sheet .card')?.scrollTop || 0;
   const forge = t => {
@@ -280,12 +311,13 @@ function camp() {
   document.querySelector('#sheet .card').scrollTop = top;
 }
 function over() {
-  const won = run.phase === 'won', firstBest = run.floor > profile.best, k = run.killer;
-  G.bank(profile, run); save(); hud();
+  const won = run.phase === 'won', firstBest = run.floor > profile.best, k = run.killer, shut = Object.keys(CLASSES).filter(id => !G.unlocked(profile, id));
+  G.bank(profile, run); const fresh = shut.filter(id => G.unlocked(profile, id)); save(); hud();
   const afford = canAfford();
   const by = !k ? 'Run ended' : `Slain by ${/^The /.test(k) ? k.replace('The', 'the') : k === 'Tidemaw' ? k : (/^[AEIOU]/.test(k) ? 'an ' : 'a ') + k}`;
   sheet(`<div class="prize"><h2>${won ? 'The Hollow is broken' : by}</h2><p>${won ? `All ${FLOORS} floors cleared. Depth ${run.tier + 2} is open: tougher foes, more moonstones.` : firstBest ? 'Your deepest run yet.' : `Your best is floor ${profile.best}.`}</p>${moon('+' + run.stones)}</div>
     <div class="sum"><div><b>${run.floor}</b>floor</div><div><b>${run.kills}</b>kills</div><div><b>${run.hero.lvl}</b>level</div></div>
+    ${fresh.map(id => `<div class="fresh" style="--c:${CLASSES[id].color}">${face(id)}<span class="tx"><small>New hero unlocked</small><strong>${CLASSES[id].name}</strong></span></div>`).join('')}
     <button class="${afford ? 'main' : 'quiet'}" data-a="s">Upgrades ${afford ? `<small>${profile.stones} moonstones to spend</small>` : ''}</button><div class="row even"><button data-a="t">Main menu</button><button class="${afford ? '' : 'main'}" data-a="n">Run again</button></div>`,
   a => { if (won) tierPick = profile.tier; run = null; save(); a === 's' ? sanctum(title) : (title(), a === 'n' && begin()); });
 }
@@ -347,6 +379,7 @@ stage.addEventListener('pointerup', e => {
 });
 stage.addEventListener('pointercancel', () => { touch = null; });
 $('slots').addEventListener('click', e => { if (e.target.closest('[data-t]')) { play('tap'); gear(); } });
+$('skill').addEventListener('click', useSkill);
 $('bag').addEventListener('click', e => { const i = e.target.closest('[data-i]')?.dataset.i; if (i) useItem(+i); });
 function flipStance() { // costs no turn
   if (!run?.pet || !$('sheet').hidden || busy) return;
@@ -362,12 +395,13 @@ addEventListener('keydown', e => {
   if (k) { e.preventDefault(); doAct({ t: 'move', dx: k[0], dy: k[1] }); }
   else if (+e.key >= 1 && +e.key <= BAG.slots) useItem(+e.key - 1);
   else if (e.key === 'c') flipStance();
+  else if (e.key === 'f') useSkill();
   else if (e.key === ' ') { e.preventDefault(); doAct({ t: 'wait' }); }
   else if (e.key === 'Escape') { if (aim) { setAim(null); hud(); } else pause(); }
 });
 for (const n of ['pointerdown', 'touchend', 'click']) addEventListener(n, unlock, { capture: true, passive: true });
 for (const n of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
-addEventListener('resize', () => { if (!$('title').hidden) drawTitle($('poster')); });
+addEventListener('resize', () => { if (!$('title').hidden) poster(); });
 
 // ---------- start ----------
 load();
@@ -388,5 +422,5 @@ const switchOver = keepCurrent(() => {
 const again = mark() === 'playing' && playing();
 again ? resume(true) : title();
 if (seen < RELEASE && $('sheet').hidden) { const since = seen; seen = RELEASE; save(); news(since, () => { closeSheet(); if (again) next(); }); }
-document.fonts?.ready.then(() => { if (!$('title').hidden) drawTitle($('poster')); });
+document.fonts?.ready.then(() => { if (!$('title').hidden) poster(); });
 navigator.storage?.persist?.().catch(() => {});

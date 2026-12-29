@@ -128,6 +128,22 @@ export const STANCES = {
   defend: { name: 'Defend', desc: 'Stays clear of foes, takes half damage and slowly recovers', hurt: 0.5 },
 };
 
+// Heroes. hp is added to HERO_HP, start is the weapon shape per slot, need: strikes and kills to charge the skill
+export const CLASSES = {
+  warrior: { name: 'Warrior', sprite: 'hero', color: '#ff8a7a', hp: 0, guard: 2, start: { steel: 'sword' }, perk: '+2 guard, so every hit hurts less',
+    skill: { id: 'slam', name: 'Slam', icon: 'shield', need: 15, desc: 'Hit everyone beside you, throw them back, and block all damage until your next turn' } },
+  ranger: { name: 'Ranger', sprite: 'ranger', color: '#b6e06a', hp: 0, start: { steel: 'dagger', storm: 'spear' }, perk: 'Your first shot at an unhurt foe marks it twice',
+    skill: { id: 'volley', name: 'Volley', icon: 'arrows', need: 11, desc: 'Shoot every foe in sight, marking each one' } },
+  mage: { name: 'Mage', sprite: 'mage', color: '#86d0ff', hp: -5, start: { steel: 'dagger', fire: 'wand', frost: 'wand' }, perk: '+25% Fire, Frost and Storm damage',
+    skill: { id: 'nova', name: 'Nova', icon: 'nova', need: 13, desc: 'Every element you carry bursts out 2 tiles around you' } },
+  rogue: { name: 'Rogue', sprite: 'rogue', color: '#d79ac9', hp: -6, dodge: 0.1, crit: 0.1, start: { steel: 'dagger', fire: 'sword' }, perk: '+10% dodge and +10% crit chance', unlock: { stat: 'best', n: 4, text: 'Reach floor 4' },
+    skill: { id: 'vanish', name: 'Vanish', icon: 'mask', need: 14, desc: 'Foes lose sight of you for 3 turns. Your first strike from hiding deals triple damage' } },
+  tamer: { name: 'Beastmaster', sprite: 'tamer', color: '#e8d2ae', hp: 0, kin: 0.3, start: { steel: 'spear' }, perk: 'Starts with a companion. Companions have 30% more health and damage', unlock: { stat: 'rescued', n: 2, text: 'Rescue 2 companions' },
+    skill: { id: 'howl', name: 'Howl', icon: 'paw', need: 12, desc: 'Your companion regains half its health and acts twice for 4 turns. Foes nearby lose a turn' } },
+  berserker: { name: 'Berserker', sprite: 'berserker', color: '#ff9a4d', hp: -4, start: { steel: 'axe' }, rage: 0.4, perk: 'Up to +40% damage as your health drops', unlock: { stat: 'best', n: 7, text: 'Reach floor 7' },
+    skill: { id: 'rampage', name: 'Rampage', icon: 'rage', need: 18, desc: 'Your next 3 strikes take no time at all, so foes cannot answer' } },
+};
+
 // Attribute upgrades found during a run
 export const BOONS = {
   might: { name: 'Might', desc: '+12% damage with everything' },
@@ -142,6 +158,19 @@ export const BOONS = {
   hunter: { name: 'Headhunter', desc: 'Each mark adds 20% more to a close strike', range: true },
   quick: { name: 'Quick Draw', desc: 'After a finisher, your next shot marks twice', range: true, once: true },
   bond: { name: 'Bond', desc: '+30% companion health and damage' },
+  focus: { name: 'Focus', desc: 'Your skill charges 20% faster', skill: true, most: 3 },
+  spikes: { name: 'Spiked Shield', desc: 'Foes beside you are hurt when they hit you', cls: 'warrior' },
+  bulwark: { name: 'Bulwark', desc: 'Slam blocks all damage for one more turn', cls: 'warrior', once: true },
+  eagle: { name: 'Eagle Eye', desc: 'Long-range weapons reach 1 tile further and hit 15% harder from range', cls: 'ranger', most: 2 },
+  barrage: { name: 'Barrage', desc: '+40% Volley damage', cls: 'ranger' },
+  wide: { name: 'Wide Nova', desc: 'Nova reaches 1 tile further and hits 20% harder', cls: 'mage', most: 2 },
+  overflow: { name: 'Overflow', desc: 'A Surge also charges your skill by a third', cls: 'mage', once: true },
+  shadow: { name: 'Long Shadow', desc: 'Vanish lasts 2 turns longer', cls: 'rogue', most: 2 },
+  cutthroat: { name: 'Cutthroat', desc: 'Strikes from hiding deal 50% more', cls: 'rogue' },
+  pack: { name: 'Pack Leader', desc: 'Howl lasts 3 turns longer', cls: 'tamer', most: 2 },
+  treats: { name: 'Treats', desc: 'Potions and bandages also heal your companion', cls: 'tamer', once: true },
+  blood: { name: 'Bloodlust', desc: 'A kill during Rampage adds another free strike', cls: 'berserker', once: true },
+  scars: { name: 'Scar Tissue', desc: '+14 max health, and heal 14', cls: 'berserker' },
   steel: { name: 'Steel Adept', desc: '+25% Steel damage', type: 'steel' },
   fire: { name: 'Fire Adept', desc: '+25% Fire damage', type: 'fire' },
   frost: { name: 'Frost Adept', desc: '+25% Frost damage', type: 'frost' },

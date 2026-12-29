@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPES, FOES, SANCTUM, SHAPES, FLOORS, FLOW, COMPANIONS } from '../js/data.js';
+import { TYPES, FOES, SANCTUM, SHAPES, FLOORS, FLOW, COMPANIONS, CLASSES, BOONS } from '../js/data.js';
 import * as G from '../js/engine.js';
 import { playRun, spend } from '../tools/bot.mjs';
 
@@ -227,4 +227,49 @@ test('every run finds something to shoot with on the first floor', () => {
     const [dx, dy] = G.DIRS.find(([x, y]) => G.open(r, c.x + x, c.y + y)); r.props = [c]; Object.assign(r.hero, { x: c.x + dx, y: c.y + dy });
     G.act(r, { t: 'move', dx: -dx, dy: -dy }); assert.equal(r.queue[0].kind, 'loot'); assert.ok(G.isRanged(r.queue[0].weapon), `seed ${s}`);
   }
+});
+// ---------- heroes ----------
+const as = (cls, foe = {}) => { const r = duel('steel', { ...still, ...foe }); r.cls = cls; r.charge = G.skillNeed(r); return r; };
+const extra = (r, ...at) => at.forEach(([x, y], i) => r.foes.push({ ...structuredClone(r.foes[0]), id: 200 + i, x, y }));
+const skill = r => G.act(r, { t: 'skill' });
+test('each hero starts with their own weapons and health, and can finish runs', () => {
+  for (const [id, C] of Object.entries(CLASSES)) {
+    const r = G.newRun(G.newProfile(), 3, 0, null, id);
+    assert.deepEqual(TYPES.filter(t => r.slots[t]), TYPES.filter(t => C.start[t])); assert.equal(r.hero.mhp, 40 + C.hp); assert.ok(G.skillReady(r)); assert.equal(!!r.pet, id === 'tamer');
+    for (const t of TYPES) if (C.start[t]) assert.ok(SHAPES[t].some(s => s.id === C.start[t]));
+    for (let s = 0; s < 6; s++) { const { run, stuck } = playRun(G.newProfile(), s, 0, 3000, null, true, id); assert.ok(!stuck, `${id} ${s}`); assert.ok(run.floor > 1); }
+  }
+});
+test('skills charge from strikes and kills, never from waiting, and need a full charge', () => {
+  const r = as('warrior'); r.charge = 0; G.act(r, { t: 'wait' }); assert.equal(r.charge, 0);
+  hitRight(r); assert.equal(r.charge, 1); const hp = r.foes[0].hp; assert.deepEqual(skill(r), []); assert.equal(r.foes[0].hp, hp);
+  r.foes[0].hp = 1; hitRight(r); assert.equal(r.charge, 4);
+  const none = as('warrior', { x: 12 }); skill(none); assert.equal(none.charge, G.skillNeed(none), 'nothing is spent when nobody is in reach');
+});
+test('Slam hits everyone around, throws them back and blocks for a turn', () => {
+  const r = as('warrior', { ice: 0, dmg: 50 }); extra(r, [4, 4], [5, 9]); const hp = r.hero.hp, ev = skill(r);
+  assert.ok(r.foes[0].hp < 400 && r.foes[1].hp < 400 && r.foes[2].hp === 400); assert.ok(ev.filter(e => e.e === 'push').length === 2); assert.equal(r.hero.hp, hp); assert.equal(r.charge, 0); assert.ok(!r.block);
+});
+test('Volley marks every foe in sight, Nova brings every element', () => {
+  const v = as('ranger', { x: 9 }); extra(v, [5, 9], [15, 5]); skill(v); assert.deepEqual(v.foes.map(f => f.mark || 0), [1, 1, 0]);
+  const n = as('mage', { x: 7 }); extra(n, [5, 9]); n.slots.fire = { ...n.slots.steel, type: 'fire', shape: 'wand' }; n.slots.frost = { ...n.slots.steel, type: 'frost', shape: 'wand' };
+  assert.deepEqual(skill(n).filter(e => e.e === 'hit' && !e.tick && e.id === 99).map(e => e.type), ['fire', 'frost']); assert.equal(n.foes[1].hp, 400);
+});
+test('nobody finds the Rogue while hidden, and the first strike ends it with a heavy blow', () => {
+  const r = as('rogue', { ice: 0, dmg: 9 }), hp = r.hero.hp; skill(r); assert.equal(r.hidden, 3); G.act(r, { t: 'wait' }); assert.equal(r.hero.hp, hp);
+  Object.assign(r.foes[0], { x: 6, y: 5 }); const ev = hitRight(r); assert.ok(ev.some(e => e.e === 'ambush')); assert.equal(r.hidden, 0);
+  const end = as('rogue', { ice: 0 }); skill(end); for (let i = 0; i < 3; i++) G.act(end, { t: 'wait' }); assert.equal(end.hidden, 0);
+});
+test('Howl heals the companion and it acts twice, Rampage gives three free strikes', () => {
+  const t = as('tamer'); t.pet = { k: 'wolf', lvl: 1, extra: 0, hp: 1, x: 6, y: 6, cd: 0 }; skill(t); assert.ok(t.pet.hp > 1); assert.equal(t.howl, 4);
+  assert.equal(G.act(t, { t: 'wait' }).filter(e => e.e === 'petswing').length, 2);
+  const b = as('berserker', { ice: 0, dmg: 9 }), hp = b.hero.hp, turn = b.turn; skill(b); assert.equal(b.turn, turn); for (let i = 0; i < 3; i++) hitRight(b);
+  assert.equal(b.turn, turn); assert.equal(b.hero.hp, hp); assert.equal(b.charge, 0, 'free strikes do not charge'); hitRight(b); assert.equal(b.turn, turn + 1);
+});
+test('level ups only offer what suits the hero, and heroes unlock from what was already done', () => {
+  for (const id of Object.keys(CLASSES)) for (let s = 1; s < 60; s++) { const r = G.newRun(G.newProfile(), s, 0, null, id); const o = G.rollBoons(r, 3); assert.equal(new Set(o).size, 3); for (const b of o) assert.ok(!BOONS[b].cls || BOONS[b].cls === id); }
+  const p = G.newProfile(), open = () => Object.keys(CLASSES).filter(id => G.unlocked(p, id)).length; assert.equal(open(), 3); p.best = 4; assert.equal(open(), 4); p.friends = ['fox', 'owl']; assert.equal(open(), 5); p.best = 7; assert.equal(open(), 6);
+});
+test('a run saved before heroes existed loads as the Warrior', () => {
+  const r = fresh(4); delete r.cls; delete r.charge; G.upgradeRun(r); assert.equal(r.cls, 'warrior'); assert.ok(G.skillReady(r)); G.act(r, { t: 'wait' });
 });

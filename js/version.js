@@ -1,5 +1,5 @@
 // Raise RELEASE with every push that goes live, and say in NEWS what a player will notice.
-export const RELEASE = 7;
+export const RELEASE = 8;
 // [release, icon, text]: shown once after an update, only what is new since the last one played
 export const NEWS = [
   [3, 'sword', 'The hero now strikes with the best weapon for each foe. There is no need to switch by hand.'],
@@ -9,4 +9,6 @@ export const NEWS = [
   [5, 'wolf', 'Free companions from cages. Tap their picture to switch between attack and defend.'],
   [6, 'gear', 'The game now updates itself whenever you come back to it.'],
   [7, 'target', 'Shoot first, then close in. Hits from range mark a foe, up to twice. Swipe at a foe with two marks to leap in, hit far harder and knock it back. Every run now finds a wand or javelin early.'],
+  [8, 'ranger', 'Choose your hero. Warrior, Ranger and Mage are ready. Rogue, Beastmaster and Berserker unlock as you get further, and what you have already done counts.'],
+  [8, 'nova', 'Every hero has a skill, the round button on the right. Strikes and kills charge it, and level ups can improve it.'],
 ];
