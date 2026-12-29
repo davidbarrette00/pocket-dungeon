@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPES, FOES, SANCTUM, SHAPES, FLOORS } from '../js/data.js';
+import { TYPES, FOES, SANCTUM, SHAPES, FLOORS, FLOW } from '../js/data.js';
 import * as G from '../js/engine.js';
 import { playRun, spend } from '../tools/bot.mjs';
 
@@ -53,10 +53,21 @@ test('stepping off red tiles avoids the hit', () => {
   const r = duel('steel', { k: 'golem', x: 9, y: 9, wind: { cells: [[5, 5]], mul: 2 } });
   assert.ok(!G.act(r, { t: 'move', dx: 0, dy: -1 }).some(e => e.e === 'ouch'));
 });
-test('flow counts distinct types in the last four attacks', () => {
-  const r = duel('steel'); for (const t of TYPES) r.slots[t] = { ...r.slots.steel, type: t, shape: SHAPES[t][0].id };
-  for (const t of TYPES) { G.act(r, { t: 'slot', type: t }); hitRight(r); }
-  assert.equal(G.flowSteps(r), 3); r.active = 'steel'; for (let i = 0; i < 4; i++) hitRight(r); assert.equal(G.flowSteps(r), 0);
+const armed = foe => { const r = duel('steel', foe); for (const t of TYPES) r.slots[t] = { ...r.slots.steel, type: t, shape: SHAPES[t][0].id }; return r; };
+test('flow charges without switching weapons, then every weapon strikes at once', () => {
+  const r = armed();
+  for (let i = 0; i < FLOW.full; i++) { assert.equal(r.flow, i); assert.equal(new Set(hitRight(r).filter(e => e.e === 'hit' && !e.tick).map(e => e.type)).size, 1); }
+  assert.ok(G.surging(r));
+  assert.deepEqual(new Set(hitRight(r).filter(e => e.e === 'hit' && !e.tick).map(e => e.type)), new Set(TYPES));
+  assert.equal(r.flow, 0); assert.equal(r.active, 'steel');
+});
+test('hitting a weakness charges flow twice as fast', () => { const r = armed({ weak: 'steel' }); hitRight(r); assert.equal(r.flow, 2); });
+test('a surge carries on to the next foe when the target falls', () => {
+  const r = armed({ hp: 1 }); r.flow = FLOW.full; r.foes.push({ ...r.foes[0], id: 100, x: 7, y: 6, hp: 400 });
+  assert.ok(hitRight(r).filter(e => e.e === 'hit' && e.id === 100 && !e.tick).length >= 3);
+});
+test('runs saved before the flow change still load', () => {
+  const r = fresh(4); delete r.flow; r.recent = ['steel']; G.upgradeRun(r); assert.equal(r.flow, 0); assert.ok(!('recent' in r));
 });
 test('moonstones are banked once and buy lasting upgrades', () => {
   const p = G.newProfile(), r = fresh(1); r.stones = 5; G.giveUp(r); G.bank(p, r); G.bank(p, r);

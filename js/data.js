@@ -46,7 +46,7 @@ export const AFFIX = {
   brutal: { name: 'Brutal', desc: '+35% damage to foes below half health' },
   opener: { name: 'Ambusher', desc: '+40% damage to unhurt foes' },
   gilded: { name: 'Gilded', desc: 'Kills drop 3 extra gold' },
-  lucid: { name: 'Lucid', desc: 'Flow bonus counts double' },
+  lucid: { name: 'Lucid', desc: 'Builds 1 extra flow per strike' },
 };
 
 export const BIOMES = [
@@ -82,6 +82,9 @@ export const FOES = {
   hollow: { name: 'The Hollow', hp: 96, dmg: 4.2, xp: 20, weak: 'steel', res: 'fire', boss: true, shifts: true, moves: ['lane', 'rain', 'block', 'cross', 'summon'], minion: 'wisp', stones: 10 },
 };
 
+// Strikes to charge a Surge, and how hard the active and the other weapons hit during it
+export const FLOW = { full: 6, min: 4, active: 1.5, others: 0.7 };
+
 // Attribute upgrades found during a run
 export const BOONS = {
   might: { name: 'Might', desc: '+12% damage with everything' },
@@ -91,7 +94,7 @@ export const BOONS = {
   crit: { name: 'Precision', desc: '+7% crit chance' },
   feast: { name: 'Feast', desc: 'Heal 1 on every kill' },
   greed: { name: 'Greed', desc: '+25% gold found' },
-  rhythm: { name: 'Rhythm', desc: '+6% to each step of flow' },
+  rhythm: { name: 'Rhythm', desc: 'A Surge takes 1 less flow to charge' },
   flask: { name: 'Deep Flask', desc: '+1 flask charge, and refill one' },
   steel: { name: 'Steel Adept', desc: '+25% Steel damage', type: 'steel' },
   fire: { name: 'Fire Adept', desc: '+25% Fire damage', type: 'fire' },

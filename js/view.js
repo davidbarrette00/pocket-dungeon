@@ -60,23 +60,31 @@ export function createView(cv) {
   // Events before the 'foes' marker are the player's doing; the rest follow a beat later.
   function events(ev) {
     now = performance.now();
-    let d = 0; const h = run.hero;
+    let d = 0, volley = 0; const h = run.hero;
     for (const e of ev) {
       const P = pos.get(e.id);
-      if (e.e === 'foes') d = 110;
+      if (e.e === 'foes') { d += 110; volley = 0; }
       else if (e.e === 'step') play('step');
       else if (e.e === 'bump') { hero.lx = e.dx * 0.18; hero.ly = e.dy * 0.18; }
       else if (e.e === 'swing') {
-        play(e.type); const dx = Math.sign(e.x - h.x), dy = Math.sign(e.y - h.y);
+        play(e.surge ? 'surge' : e.type); const dx = Math.sign(e.x - h.x), dy = Math.sign(e.y - h.y);
+        if (e.surge) float('Surge', h.x - dx, h.y + (dy < 0 ? 1.1 : -0.5), '#ffd95a', 0, 1.25);
         hero.lx = dx * 0.45; hero.ly = dy * 0.45; if (dx) hero.lean = dx;
         const c = TYPE[e.type];
         if (Math.abs(e.x - h.x) + Math.abs(e.y - h.y) > 1) bolt(h.x, h.y, e.x, e.y, c.color, 0);
         const a0 = Math.atan2(dy, dx) - 1.2;
         add(0, 170, k => { g.globalAlpha = 1 - k; g.strokeStyle = c.color; g.lineWidth = px * 2.5 * (1 - k * 0.6); g.beginPath(); g.arc((h.x + dx * 0.55 + 0.5) * T - cam.x, (h.y + dy * 0.55 + 0.5) * T - cam.y, T * 0.55, a0, a0 + 2.4 * Math.min(1, k * 2.4)); g.stroke(); });
+      } else if (e.e === 'surge') { // the next weapon in the volley
+        d += 85; volley++;
+        const c = TYPE[e.type], w = run.slots[e.type], a = volley * 2.1, spr = S.weapon(w.shape, c.color, c.dark);
+        add(d - 60, 190, k => { const r = (1 - Math.min(1, k * 2.2)) * 1.5, X = (e.x + 0.5 + Math.cos(a) * r) * T - cam.x, Y = (e.y + 0.5 + Math.sin(a) * r) * T - cam.y; g.globalAlpha = k > 0.6 ? (1 - k) / 0.4 : 1; g.drawImage(spr, X - T * 0.6, Y - T * 0.6, T * 1.2, T * 1.2); });
+        add(d, 260, k => { g.globalAlpha = 1 - k; g.strokeStyle = c.color; g.lineWidth = px * 3 * (1 - k); g.beginPath(); g.arc((e.x + 0.5) * T - cam.x, (e.y + 0.5) * T - cam.y, T * (0.3 + k * 1.1), 0, 7); g.stroke(); });
+        shake = Math.max(shake, 6);
+      } else if (e.e === 'flowfull') { play('full'); burst(h.x, h.y, ['#ffd95a', '#fff6d2'], 14, d + 60, 0.9);
       } else if (e.e === 'hit') {
         if (P) P.flash = now + d;
         const c = TYPE[e.type].color;
-        float(e.n + (e.crit ? '!' : ''), e.x, e.y, e.res ? '#a99aa8' : c, d, e.tick ? 0.8 : e.crit || e.weak ? 1.35 : 1);
+        float(e.n + (e.crit ? '!' : ''), e.x + (volley && !e.tick ? (volley % 2 ? 0.45 : -0.45) : 0), e.y - (e.tick ? 0 : volley * 0.32), e.res ? '#a99aa8' : c, d, e.tick ? 0.8 : e.crit || e.weak ? 1.35 : 1);
         burst(e.x, e.y, [c, TYPE[e.type].dark, '#fff'], e.weak ? 12 : 6, d, 0.7);
         if (e.crit) { play('crit'); shake = Math.max(shake, 3); }
       } else if (e.e === 'arc') bolt(e.x0, e.y0, e.x, e.y, TYPE.storm.color, d);
@@ -186,6 +194,10 @@ export function createView(cv) {
     const order = [...run.foes].sort((a, z) => a.y - z.y);
     const drawHero = () => {
       if (h.hp <= 0) return;
+      if (G.surging(run)) { // charged: a ring in the four weapon colours turns at the hero's feet
+        const cx = (hero.x + 0.5) * T - cam.x, cy = (hero.y + 0.86) * T - cam.y; g.lineWidth = px * 1.5;
+        ['steel', 'fire', 'frost', 'storm'].forEach((t, i) => { const a = (calm ? 0 : now / 420) + (i * Math.PI) / 2; g.strokeStyle = TYPE[t].color; g.beginPath(); g.ellipse(cx, cy, T * 0.52, T * 0.2, 0, a, a + 1.15); g.stroke(); });
+      }
       shadow(hero.x, hero.y); const X = hero.x + hero.lx, Y = hero.y + hero.ly, w = run.slots[run.active], fl = now - hero.flash;
       const bob = Math.hypot(h.x - hero.x, h.y - hero.y) > 0.08 ? -2 : beat > 0.4 ? -1 : 0;
       sprite(fl > 0 && fl < 110 ? S.flash('hero') : S.creature('hero'), X, Y, 1, bob, hero.lean < 0);

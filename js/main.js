@@ -16,7 +16,7 @@ function load() {
   try { d = JSON.parse(localStorage.getItem(KEY)); } catch { /* private mode or damaged save */ }
   d ||= hot?.data;
   if (d?.profile?.v === 1) profile = { ...profile, ...d.profile };
-  if (d?.run?.v === 1) run = d.run;
+  if (d?.run?.v === 1) run = G.upgradeRun(d.run);
   sound = d?.sound ?? true; seenHelp = !!d?.seenHelp; setSound(sound);
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch { /* play on without saving */ } }
@@ -89,7 +89,7 @@ function help(then) {
   sheet(`<h2>How to play</h2><ul class="how">` +
     li(img(S.creature('hero')), '<b>Swipe</b> to step or strike. <b>Tap</b> a tile to walk there. Tap yourself to wait. Foes move only when you do.') +
     li(glyph('frost'), 'The mark by a foe is its <b>weakness</b>: 60% more damage. Switching weapons is free.') +
-    li(img(S.item('note')), 'Mix damage types to build <b>flow</b>, up to 45% more damage with all four.') +
+    li(img(S.item('note')), 'Every strike builds <b>flow</b>, twice as fast on a weakness. When it is full, your next strike is a <b>Surge</b>: all your weapons hit at once.') +
     li('<span class="sq"></span>', '<b>Red tiles</b> are about to be hit. Step off, or freeze the attacker with Frost.') +
     li(img(S.item('gold')), '<b>Gold</b> buys weapon and attribute upgrades at camp, for this run.') +
     li(img(S.item('stone')), '<b>Moonstones</b> survive death. Spend them in the Sanctum on permanent strength.') +
@@ -106,16 +106,19 @@ const announce = () => toast(G.isBossFloor(run) ? `<b>${FOES[G.biome(run).boss].
 
 const scale = (id, v) => { $(id).style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
 function hud() {
-  const h = run.hero, st = G.stats(run), flow = 1 + G.flowSteps(run) * st.flowStep;
+  const h = run.hero, ready = G.surging(run);
   $('where').textContent = `Floor ${run.floor}`;
   $('floors').innerHTML = Array.from({ length: FLOORS }, (_, i) => `<i class="${i + 1 < run.floor ? 'on' : i + 1 === run.floor ? 'now' : i % 3 === 2 ? 'b' : ''}"></i>`).join('');
   $('purse').innerHTML = coin(run.gold) + moon(run.stones);
   $('hp').innerHTML = `${h.hp}<small> / ${h.mhp}</small>`; scale('hpbar', h.hp / h.mhp);
-  $('lvl').innerHTML = (flow > 1 ? `<b>Flow +${Math.round((flow - 1) * 100)}%</b> &nbsp; ` : '') + `Level ${h.lvl}`; scale('xpbar', h.xp / G.xpNeed(h.lvl));
+  $('lvl').firstChild.textContent = `Level ${h.lvl}`; scale('xpbar', h.xp / G.xpNeed(h.lvl));
+  $('flow').className = ready ? 'full' : ''; $('flow').innerHTML = Array.from({ length: G.flowMax(run) }, (_, i) => `<i class="${i < run.flow ? 'on' : ''}"></i>`).join('');
+  $('flow').setAttribute('aria-label', ready ? 'Surge ready' : `Flow ${run.flow} of ${G.flowMax(run)}`);
+  $('slots').className = ready ? 'slots-ready' : '';
   $('slots').innerHTML = TYPES.map(t => {
     const w = run.slots[t], c = TYPE[t].color;
     if (!w) return `<button class="slot none" style="--c:${c}" disabled aria-label="${TYPE[t].name}: empty">${glyph(t)}<span class="nm">${TYPE[t].name}</span></button>`;
-    return `<button class="slot ${run.active === t ? 'on' : ''}" style="--c:${c}" data-t="${t}" aria-pressed="${run.active === t}" aria-label="${TYPE[t].name}: ${G.weaponName(w)}">${run.recent.includes(t) ? '<i class="fl"></i>' : ''}${wimg(w)}<span class="nm">${TYPE[t].name}${num(G.shownPower(w))}</span></button>`;
+    return `<button class="slot ${run.active === t ? 'on' : ''}" style="--c:${c}" data-t="${t}" aria-pressed="${run.active === t}" aria-label="${TYPE[t].name}: ${G.weaponName(w)}">${wimg(w)}<span class="nm">${TYPE[t].name}${num(G.shownPower(w))}</span></button>`;
   }).join('') + `<button class="slot" id="flask" aria-label="Drink flask, ${h.flask} left" ${!h.flask || h.hp >= h.mhp ? 'disabled' : ''}>${img(S.item('potion'))}${num(h.flask)}</button>`;
   const f = run.foes.filter(f => f.awake && G.visible(run, f.x, f.y)).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
   const tag = (t, res) => (t ? `<span class="ty${res ? ' res' : ''}" style="--c:${TYPE[t].color}">${glyph(t)}${res ? 'Resists' : 'Weak to'} ${TYPE[t].name}</span>` : '');
@@ -193,7 +196,7 @@ function pause() {
   function draw() {
     const st = G.stats(run);
     sheet(`<div class="ttl"><h2>Paused</h2><p>Your run is saved. Close the game any time.</p></div>
-      <div class="sum"><div><b>+${Math.round((st.might - 1) * 100)}%</b>damage</div><div><b>${Math.round(st.crit * 100)}%</b>crit</div><div><b>${st.guard}</b>guard</div><div><b>${Math.round(st.dodge * 100)}%</b>dodge</div><div><b>+${Math.round(st.flowStep * 100)}%</b>per flow step</div><div><b>${run.kills}</b>kills</div></div>
+      <div class="sum"><div><b>+${Math.round((st.might - 1) * 100)}%</b>damage</div><div><b>${Math.round(st.crit * 100)}%</b>crit</div><div><b>${st.guard}</b>guard</div><div><b>${Math.round(st.dodge * 100)}%</b>dodge</div><div><b>${G.flowMax(run)}</b>flow per Surge</div><div><b>${run.kills}</b>kills</div></div>
       <div class="sec">${TYPES.filter(t => run.slots[t]).map(t => { const w = run.slots[t]; return `<div class="mine">${wimg(w)}<span class="tx"><strong>${G.weaponName(w)}</strong><small>${[TYPE[t].perk, ...G.weaponTraits(w)].join('. ')}</small></span>${num(G.shownPower(w))}</div>`; }).join('')}</div>
       <div class="row even"><button data-a="help">How to play</button><button data-a="snd">Sound ${sound ? 'on' : 'off'}</button><button data-a="menu">Main menu</button><button data-a="quit">${sure ? 'Tap again to end' : 'End this run'}</button></div>
       <button class="main stick" data-a="back">Keep going</button>`,

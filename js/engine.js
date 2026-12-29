@@ -1,5 +1,5 @@
 // Pure rules: no DOM, no timers. A run is plain JSON, so it can be saved at any moment.
-import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, sanctumCost } from './data.js';
+import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, sanctumCost } from './data.js';
 
 export const W = 17, H = 21;
 export const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -73,6 +73,11 @@ export const forgeCost = w => 10 + w.plus * 7 + w.ilvl * 2;
 export const salvage = w => 4 + w.ilvl * 2 + w.rar * 5 + w.plus * 4;
 
 // ---------- run ----------
+// Brings a run saved by an older version up to date.
+export function upgradeRun(run) {
+  if (run.flow === undefined) { run.flow = 0; delete run.recent; }
+  return run;
+}
 export function newRun(profile, seed = (Math.random() * 2 ** 31) | 0, tier = 0) {
   const u = id => upLevel(profile, id);
   const hp = 30 + 5 * u('vigor');
@@ -82,7 +87,7 @@ export function newRun(profile, seed = (Math.random() * 2 ** 31) | 0, tier = 0) 
     base: { might: 0.06 * u('wrath'), steel: 0.08 * u('steel'), fire: 0.08 * u('fire'), frost: 0.08 * u('frost'), storm: 0.08 * u('storm') },
     hero: { x: 0, y: 0, hp, mhp: hp, lvl: 1, xp: 0, guard: u('ward'), flask: 2 + u('flask'), flaskMax: 2 + u('flask') },
     boons: {}, slots: { steel: { type: 'steel', shape: 'sword', rar: 0, ilvl: 1, plus: 0, affixes: [] }, fire: null, frost: null, storm: null },
-    active: 'steel', recent: [], queue: [],
+    active: 'steel', flow: 0, queue: [],
   };
   for (const t of shuffle(run, ['fire', 'frost', 'storm']).slice(0, u('arsenal'))) run.slots[t] = makeWeapon(run, t, 1, 0);
   nextFloor(run);
@@ -92,7 +97,7 @@ export const biome = run => BIOMES[Math.floor((run.floor - 1) / 3)];
 export const isBossFloor = run => run.floor % 3 === 0;
 export const xpNeed = lvl => 9 + lvl * 7;
 const boon = (run, id) => run.boons[id] || 0;
-const hpScale = run => (1 + 0.34 * (run.floor - 1)) * (1 + 0.3 * run.tier);
+const hpScale = run => (1 + 0.46 * (run.floor - 1)) * (1 + 0.3 * run.tier);
 const dmgScale = run => (1 + 0.31 * (run.floor - 1)) * (1 + 0.22 * run.tier);
 
 export function stats(run) {
@@ -104,18 +109,19 @@ export function stats(run) {
     crit: 0.05 + 0.07 * b('crit'),
     feast: b('feast'),
     greed: 1 + 0.25 * b('greed'),
-    flowStep: 0.15 + 0.06 * b('rhythm'),
     type: t => 1 + run.base[t] + 0.25 * b(t),
   };
 }
-// Flow: how many different damage types are among your last four attacks.
-export const flowSteps = run => Math.max(0, new Set(run.recent).size - 1);
+// Flow: every strike adds to it, a weakness adds double. Once full, the next strike is a
+// Surge: the active weapon hits harder and every other weapon you carry strikes too.
+export const flowMax = run => Math.max(FLOW.min, FLOW.full - boon(run, 'rhythm'));
+export const surging = run => run.flow >= flowMax(run);
 export const canUse = (run, t) => !!run.slots[t];
 
 // ---------- map ----------
 export function nextFloor(run) {
   run.floor++;
-  run.map = null; run.foes = []; run.props = []; run.recent = [];
+  run.map = null; run.foes = []; run.props = [];
   isBossFloor(run) ? arena(run) : rooms(run);
   run.seen = '0'.repeat(W * H);
   look(run);
@@ -247,12 +253,27 @@ export function targets(run, dx, dy, type = run.active) {
 export const matchup = (f, type) => (f.weak === type ? 1.6 : f.res === type ? 0.55 : 1);
 
 function strike(run, foes, ev) {
-  const type = run.active, w = run.slots[type], s = shapeOf(w), st = stats(run);
-  run.recent = [...run.recent, type].slice(-4);
-  const flow = 1 + flowSteps(run) * st.flowStep * (w.affixes.includes('lucid') ? 2 : 1);
-  const base = power(w) * st.might * st.type(type) * flow;
+  const type = run.active, w = run.slots[type], surge = surging(run), main = foes[0];
+  ev.push({ e: 'swing', type, x: main.x, y: main.y, reach: shapeOf(w).reach || 1, surge });
+  const gain = (matchup(main, type) > 1 ? 2 : 1) + (w.affixes.includes('lucid') ? 1 : 0);
+  run.flow = surge ? 0 : Math.min(flowMax(run), run.flow + gain);
+  blow(run, type, foes, surge ? FLOW.active : 1, ev);
+  if (surge) {
+    for (const t of TYPES) {
+      if (t === type || !run.slots[t]) continue;
+      // if the target is already down, the rest of the Surge moves on to whoever is closest
+      const next = main.hp > 0 ? main : run.foes.filter(f => cheb(f, main) <= 2 && sees(run, main, f)).sort((a, b) => cheb(a, main) - cheb(b, main))[0];
+      if (!next || run.phase !== 'play') break;
+      ev.push({ e: 'surge', type: t, x: next.x, y: next.y });
+      blow(run, t, [next], FLOW.others, ev);
+    }
+  } else if (surging(run)) ev.push({ e: 'flowfull' });
+}
+// One weapon landing on some foes, with its damage type's side effect.
+function blow(run, type, foes, mul, ev) {
+  const w = run.slots[type], s = shapeOf(w), st = stats(run), main = foes[0];
+  const base = power(w) * st.might * st.type(type) * mul;
   const critP = st.crit + (type === 'steel' ? 0.15 : 0) + (s.crit || 0) + (w.affixes.includes('keen') ? 0.15 : 0);
-  ev.push({ e: 'swing', type, x: foes[0].x, y: foes[0].y, reach: s.reach || 1 });
   let first = 0;
   for (const f of foes) {
     const crit = chance(run, critP), m = matchup(f, type);
@@ -268,10 +289,10 @@ function strike(run, foes, ev) {
     hurt(run, f, d, type, ev, { crit, weak: m > 1, res: m < 1 });
   }
   if (type === 'storm') {
-    const near = run.foes.filter(f => f.hp > 0 && !foes.includes(f) && cheb(f, foes[0]) <= 2 && sees(run, foes[0], f)).sort((a, b) => cheb(a, foes[0]) - cheb(b, foes[0])).slice(0, 2);
+    const near = run.foes.filter(f => f.hp > 0 && !foes.includes(f) && cheb(f, main) <= 2 && sees(run, main, f)).sort((a, b) => cheb(a, main) - cheb(b, main)).slice(0, 2);
     for (const f of near) {
       const m = matchup(f, 'storm');
-      ev.push({ e: 'arc', x0: foes[0].x, y0: foes[0].y, x: f.x, y: f.y });
+      ev.push({ e: 'arc', x0: main.x, y0: main.y, x: f.x, y: f.y });
       hurt(run, f, Math.max(1, Math.round(first * (s.status ? 1 : 0.5) * (m < 1 ? m : 1))), 'storm', ev, { weak: m > 1, res: m < 1 });
     }
   }
@@ -310,7 +331,7 @@ function kill(run, f, type, ev) {
 function addGold(run, n, ev, at) { n = Math.round(n * stats(run).greed); run.gold += n; ev.push({ e: 'gold', n, x: at.x, y: at.y }); }
 function addStones(run, n, ev, at) { run.stones += n; ev.push({ e: 'stone', n, x: at.x, y: at.y }); }
 function rollBoons(run, n) {
-  const ids = Object.keys(BOONS).filter(id => !BOONS[id].type || run.slots[id]);
+  const ids = Object.keys(BOONS).filter(id => (!BOONS[id].type || run.slots[id]) && !(id === 'rhythm' && flowMax(run) <= FLOW.min));
   return shuffle(run, ids).slice(0, n);
 }
 

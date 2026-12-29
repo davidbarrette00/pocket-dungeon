@@ -36,7 +36,7 @@ export function decide(run) {
   for (const type of TYPES) for (const [dx, dy] of G.DIRS) {
     const t = run.slots[type] ? G.targets(run, dx, dy, type) : [];
     if (!t.length || !t[0].awake) continue;
-    const s = t.reduce((a, f) => a + G.matchup(f, type), 0) * G.power(run.slots[type]) * (run.recent.slice(-3).includes(type) ? 1 : 1.15);
+    const s = t.reduce((a, f) => a + G.matchup(f, type), 0) * G.power(run.slots[type]);
     if (s > score) { score = s; best = { type, dx, dy }; }
   }
   if (best) { G.act(run, { t: 'slot', type: best.type }); return { t: 'move', dx: best.dx, dy: best.dy }; }

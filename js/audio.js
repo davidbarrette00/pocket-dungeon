@@ -17,6 +17,8 @@ const S = {
   frost: () => { tone(1300, 900, 0.12, 'triangle', 0.07); tone(1900, 1500, 0.1, 'triangle', 0.04, 0.05); },
   storm: () => { tone(1500, 90, 0.12, 'sawtooth', 0.045); tone(900, 70, 0.1, 'square', 0.03, 0.05); },
   crit: () => tone(880, 1760, 0.1, 'square', 0.04, 0.03),
+  full: () => [660, 990].forEach((f, i) => tone(f, f * 1.02, 0.16, 'triangle', 0.07, i * 0.07)),
+  surge: () => { [262, 392, 523, 784].forEach((f, i) => tone(f, f * 1.5, 0.22, 'sawtooth', 0.035, i * 0.05)); tone(90, 35, 0.4, 'triangle', 0.14); },
   die: () => tone(300, 40, 0.22, 'square', 0.045),
   ouch: () => tone(170, 50, 0.18, 'sawtooth', 0.09),
   gold: () => { tone(990, 990, 0.05, 'square', 0.025); tone(1320, 1320, 0.08, 'square', 0.025, 0.05); },
