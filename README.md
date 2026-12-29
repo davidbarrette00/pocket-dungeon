@@ -1,0 +1,32 @@
+# Pocket Dungeon
+
+A one-thumb roguelike for your phone. Twelve floors, four bosses, four damage types, and moonstones that make every run stronger.
+
+**Play:** https://davidbarrette00.github.io/pocket-dungeon/
+
+## Add it to your phone
+
+- **iPhone:** open the link in Safari, tap Share, then Add to Home Screen.
+- **Android:** open the link in Chrome, open the menu, then Add to Home screen.
+
+After the first visit it works offline. Progress is saved on that phone only.
+
+## How it plays
+
+- Swipe to step, swipe at a foe to strike. Foes move only when you do.
+- **Steel** crits, **Fire** burns, **Frost** freezes and cancels attacks, **Storm** arcs. Each has one weapon slot. The gem by a foe shows its weakness.
+- Mixing types in your last four hits builds *flow*, up to 45% more damage.
+- **Gold** upgrades weapons and attributes during a run. **Moonstones** survive death and buy permanent upgrades in the Sanctum.
+
+## Working on it
+
+Plain JavaScript, no dependencies. All content and balance numbers are in `js/data.js`.
+
+```
+npm start          # serve locally
+npm test           # rules, map generation, full simulated runs
+npm run balance    # how far a careful bot gets, run by run
+npm run build      # run after every change: stamps sw.js so phones pick up the update
+```
+
+The font is Jersey 15, under the SIL Open Font License (`fonts/OFL.txt`).

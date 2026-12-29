@@ -1,0 +1,118 @@
+// All game content and balance numbers live here.
+export const TYPES = ['steel', 'fire', 'frost', 'storm'];
+
+export const TYPE = {
+  steel: { name: 'Steel', color: '#e4dccb', dark: '#8f8678', perk: 'Crits far more often' },
+  fire: { name: 'Fire', color: '#ff7b3d', dark: '#a83a1c', perk: 'Burns for 3 turns' },
+  frost: { name: 'Frost', color: '#86d0ff', dark: '#3a7cab', perk: 'Freezes: the foe loses a turn and its wind-up' },
+  storm: { name: 'Storm', color: '#ffdf4f', dark: '#a8821a', perk: 'Arcs to foes nearby' },
+};
+
+// p: base power, reach: tiles, pierce: hits everything in the line, sweep: hits all around you
+export const SHAPES = {
+  steel: [
+    { id: 'sword', name: 'Shortsword', p: 5 },
+    { id: 'axe', name: 'Reaper Axe', p: 4.2, sweep: true },
+    { id: 'dagger', name: 'Thorn Dagger', p: 4, crit: 0.25 },
+    { id: 'spear', name: 'Long Spear', p: 4.4, reach: 2, pierce: true },
+  ],
+  fire: [
+    { id: 'sword', name: 'Torch Blade', p: 4.8 },
+    { id: 'wand', name: 'Ember Wand', p: 3.5, reach: 4 },
+    { id: 'hammer', name: 'Cinder Maul', p: 4.2, status: 2 },
+  ],
+  frost: [
+    { id: 'dagger', name: 'Ice Pick', p: 4.6, crit: 0.1 },
+    { id: 'wand', name: 'Rime Wand', p: 3.4, reach: 4 },
+    { id: 'hammer', name: 'Glacier Hammer', p: 4, sweep: true },
+  ],
+  storm: [
+    { id: 'rod', name: 'Spark Rod', p: 4.3, reach: 2 },
+    { id: 'spear', name: 'Thunder Javelin', p: 3.6, reach: 4, pierce: true },
+    { id: 'flail', name: 'Tempest Flail', p: 4.4, status: 2 },
+  ],
+};
+
+export const RARITY = [
+  { name: 'Common', mul: 1, affixes: 0, color: '#cdbfae' },
+  { name: 'Fine', mul: 1.15, affixes: 0, color: '#9fd07a' },
+  { name: 'Rare', mul: 1.28, affixes: 1, color: '#6fb6f2' },
+  { name: 'Mythic', mul: 1.45, affixes: 2, color: '#f28cc0' },
+];
+
+export const AFFIX = {
+  leech: { name: 'Thirsting', desc: 'Heal 2 when it kills' },
+  keen: { name: 'Keen', desc: '+15% crit chance' },
+  brutal: { name: 'Brutal', desc: '+35% damage to foes below half health' },
+  opener: { name: 'Ambusher', desc: '+40% damage to unhurt foes' },
+  gilded: { name: 'Gilded', desc: 'Kills drop 3 extra gold' },
+  lucid: { name: 'Lucid', desc: 'Flow bonus counts double' },
+};
+
+export const BIOMES = [
+  { name: 'The Bone Cellar', foes: ['rat', 'bat', 'skeleton', 'slime'], boss: 'king',
+    floor: '#4b3444', floor2: '#523a4b', wall: '#93697a', top: '#6d4a5d', edge: '#b98a92', deep: '#1c1220' },
+  { name: 'The Drowned Halls', foes: ['crab', 'toad', 'drowned', 'slime'], boss: 'maw',
+    floor: '#1f4a50', floor2: '#23535a', wall: '#4f9791', top: '#2f6c6d', edge: '#8bd0bd', deep: '#0b2227' },
+  { name: 'The Rust Foundry', foes: ['imp', 'golem', 'hound', 'bat'], boss: 'titan',
+    floor: '#5a2a22', floor2: '#642f25', wall: '#b45f3c', top: '#7f3d2b', edge: '#eaa066', deep: '#240d0c' },
+  { name: 'The Pale Hollow', foes: ['wisp', 'knight', 'eye', 'hound'], boss: 'hollow',
+    floor: '#a59c9e', floor2: '#afa6a7', wall: '#efe6dc', top: '#cbbfbb', edge: '#ffffff', deep: '#4a4350' },
+];
+export const FLOORS = BIOMES.length * 3;
+
+// hp and dmg are floor-1 values and scale with depth
+export const FOES = {
+  rat: { name: 'Cellar Rat', hp: 9, dmg: 2.2, xp: 2, weak: 'fire', res: null, ai: 'walk' },
+  bat: { name: 'Gloom Bat', hp: 7, dmg: 2.2, xp: 2, weak: 'storm', res: 'fire', ai: 'flit' },
+  skeleton: { name: 'Skeleton', hp: 14, dmg: 3, xp: 3, weak: 'steel', res: 'frost', ai: 'walk' },
+  slime: { name: 'Slime', hp: 13, dmg: 2.2, xp: 3, weak: 'frost', res: 'steel', ai: 'walk', splits: true },
+  crab: { name: 'Anvil Crab', hp: 15, dmg: 2.8, xp: 3, weak: 'storm', res: 'steel', ai: 'walk' },
+  toad: { name: 'Spit Toad', hp: 10, dmg: 3.2, xp: 3, weak: 'steel', res: 'frost', ai: 'shoot' },
+  drowned: { name: 'Drowned One', hp: 15, dmg: 3.2, xp: 3, weak: 'fire', res: 'storm', ai: 'walk' },
+  imp: { name: 'Coal Imp', hp: 10, dmg: 3, xp: 3, weak: 'frost', res: 'fire', ai: 'shoot' },
+  golem: { name: 'Slag Golem', hp: 20, dmg: 5, xp: 5, weak: 'storm', res: 'steel', ai: 'slam' },
+  hound: { name: 'Ash Hound', hp: 13, dmg: 3.6, xp: 4, weak: 'steel', res: 'fire', ai: 'charge' },
+  wisp: { name: 'Pale Wisp', hp: 10, dmg: 3, xp: 4, weak: 'fire', res: 'steel', ai: 'flit' },
+  knight: { name: 'Hollow Knight', hp: 19, dmg: 4.6, xp: 5, weak: 'frost', res: 'storm', ai: 'slam' },
+  eye: { name: 'Watcher', hp: 12, dmg: 3.6, xp: 4, weak: 'steel', res: 'frost', ai: 'shoot' },
+  king: { name: 'The Bone King', hp: 62, dmg: 4, xp: 12, weak: 'fire', res: 'frost', boss: true, moves: ['cross', 'summon', 'lane'], minion: 'skeleton', stones: 2 },
+  maw: { name: 'Tidemaw', hp: 66, dmg: 3.8, xp: 14, weak: 'storm', res: 'frost', boss: true, moves: ['lane', 'rain', 'block'], stones: 3 },
+  titan: { name: 'The Forge Titan', hp: 84, dmg: 4.2, xp: 16, weak: 'frost', res: 'fire', boss: true, moves: ['block', 'cross', 'rain', 'summon'], minion: 'imp', stones: 5 },
+  hollow: { name: 'The Hollow', hp: 96, dmg: 4.2, xp: 20, weak: 'steel', res: 'fire', boss: true, shifts: true, moves: ['lane', 'rain', 'block', 'cross', 'summon'], minion: 'wisp', stones: 10 },
+};
+
+// Attribute upgrades found during a run
+export const BOONS = {
+  might: { name: 'Might', desc: '+12% damage with everything' },
+  vital: { name: 'Vitality', desc: '+8 max health, and heal 8' },
+  guard: { name: 'Guard', desc: '+2 guard, so every hit hurts less' },
+  dodge: { name: 'Quickstep', desc: '+6% chance to dodge' },
+  crit: { name: 'Precision', desc: '+7% crit chance' },
+  feast: { name: 'Feast', desc: 'Heal 1 on every kill' },
+  greed: { name: 'Greed', desc: '+25% gold found' },
+  rhythm: { name: 'Rhythm', desc: '+6% to each step of flow' },
+  flask: { name: 'Deep Flask', desc: '+1 flask charge, and refill one' },
+  steel: { name: 'Steel Adept', desc: '+25% Steel damage', type: 'steel' },
+  fire: { name: 'Fire Adept', desc: '+25% Fire damage', type: 'fire' },
+  frost: { name: 'Frost Adept', desc: '+25% Frost damage', type: 'frost' },
+  storm: { name: 'Storm Adept', desc: '+25% Storm damage', type: 'storm' },
+};
+
+// Permanent upgrades bought with moonstones
+export const SANCTUM = [
+  { id: 'vigor', name: 'Vigor', desc: '+5 starting health', max: 8, base: 2, step: 1 },
+  { id: 'wrath', name: 'Wrath', desc: '+6% damage', max: 8, base: 3, step: 2 },
+  { id: 'ward', name: 'Ward', desc: '+1 starting guard', max: 5, base: 3, step: 2 },
+  { id: 'arsenal', name: 'Arsenal', desc: 'Start with one more weapon slot filled', max: 3, base: 5, step: 5 },
+  { id: 'steel', name: 'Steel Rite', desc: '+8% Steel damage', max: 5, base: 2, step: 1, type: 'steel' },
+  { id: 'fire', name: 'Fire Rite', desc: '+8% Fire damage', max: 5, base: 2, step: 1, type: 'fire' },
+  { id: 'frost', name: 'Frost Rite', desc: '+8% Frost damage', max: 5, base: 2, step: 1, type: 'frost' },
+  { id: 'storm', name: 'Storm Rite', desc: '+8% Storm damage', max: 5, base: 2, step: 1, type: 'storm' },
+  { id: 'purse', name: 'Purse', desc: '+15 starting gold', max: 4, base: 2, step: 1 },
+  { id: 'fortune', name: 'Fortune', desc: 'Rarer weapons turn up more often', max: 5, base: 3, step: 2 },
+  { id: 'flask', name: 'Big Flask', desc: '+1 flask charge', max: 2, base: 6, step: 6 },
+  { id: 'insight', name: 'Insight', desc: 'One more choice at each level up', max: 1, base: 12, step: 0 },
+  { id: 'phoenix', name: 'Second Dawn', desc: 'Once per run, rise again at half health', max: 1, base: 18, step: 0 },
+];
+export const sanctumCost = (u, lvl) => u.base + u.step * lvl;

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket Dungeon</title>
+<meta name="claude:search" content="A pixel-art roguelike dungeon crawler for phones. Swipe to move and fight through twelve floors and four bosses, collecting a weapon for each of four damage types: Steel, Fire, Frost and Storm. Moonstones earned in each run buy permanent upgrades. Turn-based, one thumb, plays offline.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A one-thumb roguelike: twelve floors, four damage types, and moonstones that make every run stronger.">
+<meta name="theme-color" content="#1d1019">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dungeon">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <section id="title" class="screen">
+    <canvas id="poster" aria-hidden="true"></canvas>
+    <h1>Pocket Dungeon</h1>
+    <nav id="menu"></nav>
+  </section>
+  <section id="sanctum" class="screen" hidden></section>
+  <section id="game" class="screen" hidden>
+    <header>
+      <div id="where"></div>
+      <div id="purse"></div>
+      <button id="pause" class="icon" aria-label="Pause"><i></i><i></i></button>
+    </header>
+    <div id="stage">
+      <canvas id="board" aria-label="Dungeon. Swipe or use the arrow keys to move and attack."></canvas>
+      <div id="foe" aria-live="polite"></div>
+      <div id="toast" role="status"></div>
+    </div>
+    <footer>
+      <div id="vitals">
+        <div id="bars"><div class="bar hp"><b></b><span></span></div><div class="bar xp"><b></b><span></span></div></div>
+        <button id="flask" aria-label="Drink flask"></button>
+      </div>
+      <div id="slots"></div>
+    </footer>
+  </section>
+  <div id="sheet" hidden></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

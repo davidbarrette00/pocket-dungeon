@@ -1,0 +1,32 @@
+// Small synthesised sounds; nothing to download.
+let ctx = null, on = true;
+export const setSound = v => { on = v; };
+export function unlock() {
+  try { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state !== 'running') ctx.resume(); } catch { /* no audio here */ }
+}
+function tone(f0, f1, dur, type = 'square', vol = 0.05, at = 0) {
+  const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur);
+}
+const S = {
+  step: () => tone(120, 80, 0.04, 'triangle', 0.05),
+  steel: () => tone(620, 180, 0.09, 'square', 0.05),
+  fire: () => { tone(260, 60, 0.2, 'sawtooth', 0.05); tone(90, 40, 0.2, 'triangle', 0.08); },
+  frost: () => { tone(1300, 900, 0.12, 'triangle', 0.07); tone(1900, 1500, 0.1, 'triangle', 0.04, 0.05); },
+  storm: () => { tone(1500, 90, 0.12, 'sawtooth', 0.045); tone(900, 70, 0.1, 'square', 0.03, 0.05); },
+  crit: () => tone(880, 1760, 0.1, 'square', 0.04, 0.03),
+  die: () => tone(300, 40, 0.22, 'square', 0.045),
+  ouch: () => tone(170, 50, 0.18, 'sawtooth', 0.09),
+  gold: () => { tone(990, 990, 0.05, 'square', 0.025); tone(1320, 1320, 0.08, 'square', 0.025, 0.05); },
+  stone: () => [660, 880, 1320].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.08, i * 0.08)),
+  heal: () => [440, 550, 660].forEach((f, i) => tone(f, f * 1.05, 0.14, 'triangle', 0.07, i * 0.06)),
+  level: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.16, 'square', 0.035, i * 0.07)),
+  windup: () => tone(110, 190, 0.16, 'square', 0.03),
+  stairs: () => [400, 320, 250].forEach((f, i) => tone(f, f * 0.9, 0.12, 'triangle', 0.08, i * 0.09)),
+  forge: () => { tone(1400, 1200, 0.08, 'square', 0.04); tone(700, 500, 0.2, 'triangle', 0.08); },
+  dead: () => [330, 262, 196, 130].forEach((f, i) => tone(f, f * 0.94, 0.32, 'triangle', 0.1, i * 0.18)),
+  tap: () => tone(500, 420, 0.04, 'triangle', 0.05),
+};
+export function play(n) { if (on && ctx && ctx.state === 'running' && S[n]) try { S[n](); } catch { /* ignore */ } }

@@ -1,0 +1,76 @@
+// Pixel art as text. Creatures are left halves (7 wide, 14 tall), mirrored when drawn.
+const PAL = {
+  k: '#1a1018', w: '#f3e6d0', W: '#ffffff', v: '#c9b59f', g: '#9d97a3', G: '#5f5968', r: '#d8433f', R: '#8a2430',
+  o: '#ff8a3d', O: '#b94a22', y: '#ffdf4f', Y: '#c08f22', b: '#86d0ff', B: '#3a7cab', t: '#49b3a2', T: '#216a69',
+  p: '#a86a9a', P: '#64405f', n: '#a8703f', N: '#6b4229', e: '#a5cf5a', E: '#5b8a3a', s: '#f0b98d', m: '#bff5e4', M: '#5fb8a6',
+};
+const HALF = {
+  hero: `.....rr|....rrr|...rrrr|...rkkk|..rrksk|..rrkkk|...rRRR|..RrrRR|.gRrrrr|.gwRrrn|.sgRrny|...Rrrr|...Nn..|...NN..`,
+  rat: `.......|.......|.nn....|.nsn...|.nnnnnn|..nnnnn|..nrnnn|..nnnnn|...nnnw|..NnnnN|.NNnnnn|.NNnnvv|..NNnvv|..s.s..`,
+  bat: `.......|.......|P.....P|PP...PP|pPP..pp|pPPPppp|PpPPpyp|P.PPppp|..P.Ppw|....PPp|.....PP|......P|.......|.......`,
+  skeleton: `...wwww|..wwwww|..wwwww|..wkkww|..wkrwk|...wwww|...wkwk|.....vv|..wwvww|.w..vww|.w.vvww|.v...vv|...ww..|..vv...`,
+  slime: `.......|.......|.......|.....ee|...eeee|..eeeWe|..eeeee|.eeekke|.eeekke|.eeeeee|EeeeekK|Eeeeeee|EEEeeee|.EEEEEE`,
+  crab: `.......|.......|gg.....|gGg..w.|gg...k.|.g...g.|.ggGggg|..gGggg|.GgggGg|GGggggg|G.GgggG|.GGGggg|G..GGGG|.G.G...`,
+  toad: `.......|.......|..ee...|.eyye..|.eykeee|.eeeeee|.eeeeee|.eRRRRR|.EeeRRR|EEeeeww|EeEewww|EeEewww|EEEEeww|eee.EEE`,
+  drowned: `...TTTT|..TTttt|..Ttttt|..tkktt|..tkytt|...tttk|...Tttt|..TTTtt|.tTTnnT|.t.TnTT|.t.TTTT|.T.TT.T|...tt..|..TT...`,
+  imp: `.o.....|.oo....|..Oo...|..OOOOO|..OrrOO|..OykOO|..OOOOO|P..OwkO|PP.OOOO|PPPOOoo|.PPOOoo|...OOOO|...O.O.|..kk...`,
+  golem: `...GGGG|...GggG|...GooG|.GGGGGG|GGgGGGG|GggGGoo|GgGGooy|gg.GGoo|gG.GGGG|gg.GgGG|GG.GgG.|...GG..|..GgG..|..GGG..`,
+  hound: `.......|.G.....|.GG....|.GgG...|.GGgGGG|.GGGGGG|.GooGGG|..GGGgg|..GGggk|.GGGgww|GGGGGrr|GgGGGGG|GG.GG.G|gg.gg..`,
+  wisp: `.......|......W|.....WW|....Wbb|...Wbbb|..Wbbbb|..WbBBb|..WbBBb|..Wbbbb|...Wbbb|..W.Wbb|....W.W|.....W.|.......`,
+  knight: `....rP.|...PPPP|..PPppp|..PPPPP|..PkkkP|..PkWkk|..PPPPP|.gGPPPp|gGGPPpp|gG.PPpP|gg.PPPP|.w.PPpP|...PP..|..GGG..`,
+  eye: `.......|....PPP|..PPppp|.PPwwww|.Pwwwww|PPwwrrr|Ppwwrkk|Ppwwrkk|PPwwrrr|.Pwwwww|.PPwwww|..PPppp|.P.PPPP|P..P..P`,
+  king: `..y..y.|..yy.yy|..yyyyr|..wwwww|..wkkww|..wkokk|...wwww|.RRwkwk|RRRRrrw|RwRRryr|RwRRrrr|.vRRryr|.RRRrrr|RRRRRRR`,
+  maw: `.t....t|.Tt..Tt|TTTtttt|TttyyTt|TtyykTt|Ttttttt|TwtwtwT|TkkkkkR|TkkRRRR|TwkwRRR|TTwtwtw|.TTTttt|T.TTTTT|TT.T.TT`,
+  titan: `..OOggg|..OgGGG|..gGyyG|GGgGGGG|ggGGGkk|ggOGGoo|gGOGoyy|gG.Goyy|gg.OGoo|OO.GGGG|oO.GgGG|...GgG.|..OGg..|..GGGG.`,
+  hollow: `...kkkk|..kkkkk|.kkWWWW|.kWWWWW|.kWkkWW|.kWkmWk|.kWWWWW|kkkWWkW|kkkkWWW|kGkkkkk|kGkGkkm|kkkGkkk|kk.kGkk|k..k..k`,
+};
+// weapon icons: 12x12. c/d = type colour and its shade, h/i = handle
+const ICON = {
+  sword: `.........ccc|........cccd|.......cccd.|......cccd..|.....cccd...|.h..ccd.....|.hhccd......|..hhd.......|..ihh.......|.ii.hh......|ii..........|i...........`,
+  axe: `....cccc....|...cccccc...|..cccccchi..|...dcccih...|....ddhicc..|.....hidccc.|....hi.dcccc|...hi...dccc|..hi.....dcc|.hi.......d.|hi..........|i...........`,
+  dagger: `............|.........cc.|........ccd.|.......ccd..|......ccd...|..h..ccd....|...hccd.....|...hhd......|..hihh......|.hi..hh.....|hi..........|............`,
+  spear: `........cccc|.......ccccc|........cccd|.......hiccd|......hi.cd.|.....hi.....|....hi......|...hi.......|..hi........|.hi.........|hi..........|i...........`,
+  wand: `.......cc...|......cccc..|.....ccWWcc.|.....ccWccc.|......cccd..|.....h.dd...|....hi......|...hi.......|..hi........|.hi.........|hi..........|i...........`,
+  hammer: `.....cc.....|....cccc....|...ccccccc..|..ccccccccc.|...dccccccc.|....ddcccccc|.....hdcccc.|....hi.ddc..|...hi...d...|..hi........|.hi.........|hi..........`,
+  rod: `.......cc..c|......cc..c.|.....cccccc.|......cccdc.|.....h.cccc.|....hi.c.cc.|...hi..c....|..hi........|.hi.........|hi..........|i...........|............`,
+  flail: `......iiii..|.....i....i.|....h.....i.|...hi....c..|..hi...ccccc|.hi....cWccc|hi....ccccdc|i.....cccddc|.......cccc.|......c.cc.c|............|............`,
+};
+const ITEM = {
+  potion: `............|....nnnn....|.....vv.....|.....vv.....|....vrrv....|...vrrrrv...|..vrrWrrrv..|..vrWrrrrv..|..vrrrrrrv..|..vRrrrrRv..|...vRRRRv...|....vvvv....`,
+  stone: `............|.....mm.....|....mmmm....|...mWmmMm...|..mWmmmMMm..|..mmmmmMMm..|..mmmmmMMm..|...mmmMMm...|....mmMm....|.....MM.....|............|............`,
+  gold: `............|............|....yyyy....|...yyyyyy...|..yyYYyyyy..|..yYyyyyyy..|..yYyyyyYy..|..yyyyyYYy..|...yyyYYy...|....YYYY....|............|............`,
+  chest: `............|............|..nnnnnnnn..|.nnnnnnnnnn.|.nNNNNNNNNn.|.yyyyyyyyyy.|.NNNNyyNNNN.|.nnnnykynnn.|.nnnnyynnnn.|.nnnnnnnnnn.|.NNNNNNNNNN.|............`,
+  shrine: `.....mm.....|....mWWm....|....mWWm....|.....mm.....|..gggggggg..|...gGGGGg...|....gGGg....|....gGGg....|....gGGg....|...gGGGGg...|..gggggggg..|..GGGGGGGG..`,
+};
+
+const cache = new Map();
+function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function shade(hex, m) { const n = parseInt(hex.slice(1), 16); return `rgb(${[16, 8, 0].map(s => Math.min(255, ((n >> s) & 255) * m) | 0)})`; }
+function paint(rows, pal, outline, lit) {
+  const h = rows.length, w = rows[0].length, c = canvas(w + 2, h + 2), g = c.getContext('2d');
+  const at = (x, y) => rows[y]?.[x] && rows[y][x] !== '.';
+  if (outline) {
+    g.fillStyle = outline;
+    for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) if (!at(x, y) && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1))) g.fillRect(x + 1, y + 1, 1, 1);
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y)) {
+    const col = pal[rows[y][x]] || PAL[rows[y][x]] || '#f0f';
+    // light comes from the upper left
+    g.fillStyle = lit && x > w * 0.64 ? shade(col, 0.76) : lit && !at(x, y - 1) && x < w * 0.6 ? shade(col, 1.18) : col;
+    g.fillRect(x + 1, y + 1, 1, 1);
+  }
+  return c;
+}
+const once = (key, make) => cache.get(key) || (cache.set(key, make()), cache.get(key));
+export const creature = k => once('c' + k, () => paint(HALF[k].split('|').map(r => (r = r.replace('K', 'k')) + [...r].reverse().join('')), {}, '#150c14', true));
+export const flash = k => once('f' + k, () => {
+  const s = creature(k), c = canvas(s.width, s.height), g = c.getContext('2d');
+  g.drawImage(s, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c;
+});
+export const iced = k => once('i' + k, () => {
+  const s = creature(k), c = canvas(s.width, s.height), g = c.getContext('2d');
+  g.drawImage(s, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(134,208,255,.62)'; g.fillRect(0, 0, c.width, c.height); return c;
+});
+export const weapon = (shape, color, dark) => once('w' + shape + color, () => paint(ICON[shape].split('|'), { c: color, d: dark, h: '#a8703f', i: '#6b4229' }, '#150c14', false));
+export const item = k => once('t' + k, () => paint(ITEM[k].split('|'), {}, '#150c14', false));
+export const url = c => (c.url ||= c.toDataURL());
