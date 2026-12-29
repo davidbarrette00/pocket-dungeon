@@ -1,6 +1,6 @@
 // Keeps the whole game on the phone. `npm run build` rewrites the version line,
 // which is what makes installed copies fetch an update.
-const VERSION = '8e69b7e439';
+const VERSION = '6801854251';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'fonts/jersey15.woff2', 'fonts/figtree.woff2',
   'js/main.js', 'js/data.js', 'js/engine.js', 'js/sprites.js', 'js/view.js', 'js/audio.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];

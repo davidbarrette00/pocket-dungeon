@@ -1,4 +1,4 @@
-import { TYPES, TYPE, RARITY, FLOORS, FOES, BOONS, SANCTUM, sanctumCost } from './data.js';
+import { TYPES, TYPE, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, sanctumCost } from './data.js';
 import * as G from './engine.js';
 import * as S from './sprites.js';
 import { createView, drawTitle } from './view.js';
@@ -88,9 +88,10 @@ function help(then) {
   const li = (pic, t) => `<li>${pic}<span>${t}</span></li>`;
   sheet(`<h2>How to play</h2><ul class="how">` +
     li(img(S.creature('hero')), '<b>Swipe</b> to step or strike. <b>Tap</b> a tile to walk there. Tap yourself to wait. Foes move only when you do.') +
-    li(glyph('frost'), 'The mark by a foe is its <b>weakness</b>: 60% more damage. Switching weapons is free.') +
+    li(glyph('frost'), 'The mark by a foe is its <b>weakness</b>. You always strike with the best weapon you carry for that foe.') +
     li(img(S.item('note')), 'Every strike builds <b>flow</b>, twice as fast on a weakness. When it is full, your next strike is a <b>Surge</b>: all your weapons hit at once.') +
     li('<span class="sq"></span>', '<b>Red tiles</b> are about to be hit. Step off, or freeze the attacker with Frost.') +
+    li(img(S.item('bomb')), 'Your <b>bag</b> holds three kinds of item. Tap one to use it. Tap a thrown item twice, or pick a tile.') +
     li(img(S.item('gold')), '<b>Gold</b> buys weapon and attribute upgrades at camp, for this run.') +
     li(img(S.item('stone')), '<b>Moonstones</b> survive death. Spend them in the Sanctum on permanent strength.') +
     `</ul><button class="main" data-a="ok">Got it</button>`, () => then());
@@ -101,7 +102,7 @@ function begin() {
   run = G.newRun(profile, undefined, tierPick); save();
   resume(); if (!seenHelp) help(() => { closeSheet(); });
 }
-function resume() { closeSheet(); show('game'); view.setRun(run); hud(); announce(); next(); }
+function resume() { closeSheet(); setAim(null); G.ready(run); show('game'); view.setRun(run); hud(); announce(); next(); }
 const announce = () => toast(G.isBossFloor(run) ? `<b>${FOES[G.biome(run).boss].name}</b>Boss floor` : `<b>${G.biome(run).name}</b>Floor ${run.floor}`);
 
 const scale = (id, v) => { $(id).style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
@@ -117,16 +118,35 @@ function hud() {
   $('slots').className = ready ? 'slots-ready' : '';
   $('slots').innerHTML = TYPES.map(t => {
     const w = run.slots[t], c = TYPE[t].color;
-    if (!w) return `<button class="slot none" style="--c:${c}" disabled aria-label="${TYPE[t].name}: empty">${glyph(t)}<span class="nm">${TYPE[t].name}</span></button>`;
-    return `<button class="slot ${run.active === t ? 'on' : ''}" style="--c:${c}" data-t="${t}" aria-pressed="${run.active === t}" aria-label="${TYPE[t].name}: ${G.weaponName(w)}">${wimg(w)}<span class="nm">${TYPE[t].name}${num(G.shownPower(w))}</span></button>`;
-  }).join('') + `<button class="slot" id="flask" aria-label="Drink flask, ${h.flask} left" ${!h.flask || h.hp >= h.mhp ? 'disabled' : ''}>${img(S.item('potion'))}${num(h.flask)}</button>`;
+    if (!w) return `<button class="slot none" style="--c:${c}" disabled aria-label="${TYPE[t].name}: empty">${glyph(t)}</button>`;
+    return `<button class="slot ${run.active === t ? 'on' : ''}" style="--c:${c}" data-t="${t}" aria-label="${TYPE[t].name}: ${G.weaponName(w)}, ${G.shownPower(w)} power">${wimg(w)}${num(G.shownPower(w))}</button>`;
+  }).join('');
+  $('bag').innerHTML = run.bag.map((s, i) => {
+    if (!s) return '<button class="it none" disabled aria-label="Empty bag slot"></button>';
+    const d = ITEMS[s.id], sub = d.heal ? `Heal ${G.healFor(run, s.id)}` : d.desc;
+    return `<button class="it${aim?.i === i ? ' aim' : ''}" data-i="${i}" ${G.canUseItem(run, i) ? '' : 'disabled'} aria-label="${d.name}, ${s.n}. ${sub}">${img(S.item(s.id))}<span><strong>${d.name}</strong><small>${sub}</small></span>${s.n > 1 ? num(s.n, 'n') : ''}</button>`;
+  }).join('');
   const f = run.foes.filter(f => f.awake && G.visible(run, f.x, f.y)).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
   const tag = (t, res) => (t ? `<span class="ty${res ? ' res' : ''}" style="--c:${TYPE[t].color}">${glyph(t)}${res ? 'Resists' : 'Weak to'} ${TYPE[t].name}</span>` : '');
   $('foe').innerHTML = f ? `<strong>${f.elite ? 'Elite ' : ''}${FOES[f.k].name}</strong>${num(f.hp)}<div class="bar"><b style="transform:scaleX(${f.hp / f.mhp})"></b></div>${tag(f.weak)}${tag(f.res, true)}` : '';
 }
+// Aiming a thrown item: the first tap on it suggests a spot, the second throws.
+let aim = null;
+function setAim(a) {
+  aim = a; view.setAim(a);
+  $('hint').hidden = !a; if (a) { $('toast').classList.remove('on'); $('hint').innerHTML = `<span>${a.at ? `Tap ${ITEMS[a.id].name} again, or pick a tile` : 'Pick a tile'}</span>`; }
+}
+function useItem(i) {
+  const s = run?.bag[i]; if (!s || !$('sheet').hidden || busy) return;
+  stopWalk();
+  if (!ITEMS[s.id].aim) { setAim(null); return void doAct({ t: 'item', i }); }
+  if (aim?.i === i) { const at = aim.at; if (at) { setAim(null); doAct({ t: 'item', i, ...at }); } else { setAim(null); hud(); } return; }
+  play('tap'); setAim({ i, id: s.id, at: G.bestAim(run, s.id) }); hud();
+}
 let busy = false; // short pause so the last blow is seen before a sheet covers it
 function doAct(a) {
   if (!run || busy || $('game').hidden || !$('sheet').hidden || run.phase !== 'play' || run.queue.length) return false;
+  if (aim) setAim(null);
   const ev = G.act(run, a);
   view.events(ev); hud(); save();
   if (run.queue.length || run.phase !== 'play') { stopWalk(); busy = true; setTimeout(() => { busy = false; next(); }, run.phase === 'dead' || run.phase === 'won' ? 900 : 380); }
@@ -136,7 +156,7 @@ function doAct(a) {
 function next() {
   if (!run || $('game').hidden) return;
   if (run.phase === 'dead' || run.phase === 'won') return over();
-  if (run.queue.length) return run.queue[0].kind === 'loot' ? loot() : level();
+  if (run.queue.length) return { loot, level, swap }[run.queue[0].kind]();
   if (run.phase === 'camp') return camp();
   closeSheet(); hud();
 }
@@ -157,6 +177,18 @@ function loot() {
     <div class="row"><button data-a="1">Sell ${coin(G.salvage(w))}</button><button class="main" data-a="0">Equip</button></div>`,
   a => { G.choose(run, +a); play('forge'); after(); });
 }
+function swap() {
+  const q = run.queue[0], p = run.props.find(p => p.x === q.x && p.y === q.y), d = ITEMS[p.id], n = s => (s.n > 1 ? ` ×${s.n}` : '');
+  sheet(`<div class="prize">${img(S.item(p.id))}<h2>${d.name}${n(p)}</h2><p>${d.more || d.desc + '.'}</p></div><h3>Your bag is full. Swap it for:</h3><div class="tiles three">` +
+    run.bag.map((s, i) => `<button class="tile" data-a="${i}">${img(S.item(s.id), 'ic')}<strong>${ITEMS[s.id].name}${n(s)}</strong></button>`).join('') + `</div><button class="main" data-a="3">Leave it</button>`,
+  a => { G.choose(run, +a); after(); });
+}
+function gear() {
+  if (!run || !$('sheet').hidden || busy) return;
+  stopWalk(); setAim(null);
+  sheet(`<div class="ttl"><h2>Weapons</h2><p>You strike with whichever suits the foe best.</p></div><div class="sec">${arms()}</div><button class="main" data-a="ok">Close</button>`, () => { closeSheet(); hud(); });
+}
+const arms = () => TYPES.filter(t => run.slots[t]).map(t => { const w = run.slots[t]; return `<div class="mine">${wimg(w)}<span class="tx"><strong>${G.weaponName(w)}</strong><small>${[TYPE[t].perk, ...G.weaponTraits(w)].join('. ')}</small></span>${num(G.shownPower(w))}</div>`; }).join('');
 function camp() {
   const c = run.camp, h = run.hero, w = c.offer, poor = n => run.gold < n, top = document.querySelector('#sheet .card')?.scrollTop || 0;
   const forge = t => {
@@ -166,11 +198,14 @@ function camp() {
   };
   const train = id => { const k = G.trainCost(run); return `<button class="tile wide${poor(k) ? ' off' : ''}" data-a="train" data-v="${id}" ${poor(k) ? 'disabled' : ''}><span class="hd">${icon(id)}<strong>${BOONS[id].name}</strong></span><small>${BOONS[id].desc}</small>${coin(k)}</button>`; };
   const mk = G.mealCost(run), full = h.hp >= h.mhp;
-  sheet(`<div class="head"><div class="ttl"><h2>Camp</h2><p>Floor ${run.floor} cleared</p></div>${coin(run.gold)}</div>
+  const ware = (a, v, pic, name, desc, k, no) => `<button class="tile${no ? ' off' : ''}" data-a="${a}" data-v="${v}" ${no ? 'disabled' : ''}>${pic}<strong>${name}</strong><small>${desc}</small>${coin(k)}</button>`;
+  const meal = ware('meal', '', icon('feast'), 'Hot meal', full ? 'Health is full' : `Heal ${Math.min(h.mhp - h.hp, Math.ceil(h.mhp * 0.35))} now`, mk, full || poor(mk));
+  const good = (id, i) => { if (!id) return '<div class="tile none">Sold</div>'; const k = G.goodCost(run, id), room = G.hasRoom(run, id); return ware('good', i, img(S.item(id), 'ic'), ITEMS[id].name, room ? (ITEMS[id].heal ? `Heal ${G.healFor(run, id)}` : ITEMS[id].desc) : 'Bag is full', k, !room || poor(k)); };
+  sheet(`<div class="head"><div class="ttl"><h2>Camp</h2><p>Floor ${run.floor} cleared. Health ${h.hp} of ${h.mhp}</p></div>${coin(run.gold)}</div>
     <div class="sec"><h3>Forge weapons</h3><div class="tiles">${TYPES.map(forge).join('')}</div></div>
     ${c.train.length ? `<div class="sec"><h3>Train</h3><div class="tiles two">${c.train.map(train).join('')}</div></div>` : ''}
     <div class="sec"><h3>Trader</h3><div class="opts">${w ? opt('buy', wimg(w), G.weaponName(w), [`${G.shownPower(w)} power ${TYPE[w.type].name}`, run.slots[w.type] ? `yours has ${G.shownPower(run.slots[w.type])}` : 'fills an empty slot'].join(', ') + G.weaponTraits(w).map(t => '. ' + t).join(''), coin(c.offerCost), '', poor(c.offerCost)) : ''}
-      ${opt('meal', icon('feast'), 'Hot meal', full ? 'You are at full health' : `Heal ${Math.min(h.mhp - h.hp, Math.ceil(h.mhp * 0.35))}, you have ${h.hp} of ${h.mhp}`, coin(mk), '', full || poor(mk))}</div></div>
+</div><div class="tiles three">${meal}${c.goods.map(good).join('')}</div></div>
     <button class="main stick" data-a="leave">Descend to floor ${run.floor + 1}</button>`,
   (a, v) => {
     if (!G.campDo(run, a, v)) return;
@@ -192,12 +227,12 @@ function over() {
 let sure = false;
 function pause() {
   if (!run || !$('sheet').hidden || busy) return;
-  stopWalk(); sure = false; draw();
+  stopWalk(); setAim(null); sure = false; draw();
   function draw() {
     const st = G.stats(run);
     sheet(`<div class="ttl"><h2>Paused</h2><p>Your run is saved. Close the game any time.</p></div>
       <div class="sum"><div><b>+${Math.round((st.might - 1) * 100)}%</b>damage</div><div><b>${Math.round(st.crit * 100)}%</b>crit</div><div><b>${st.guard}</b>guard</div><div><b>${Math.round(st.dodge * 100)}%</b>dodge</div><div><b>${G.flowMax(run)}</b>flow per Surge</div><div><b>${run.kills}</b>kills</div></div>
-      <div class="sec">${TYPES.filter(t => run.slots[t]).map(t => { const w = run.slots[t]; return `<div class="mine">${wimg(w)}<span class="tx"><strong>${G.weaponName(w)}</strong><small>${[TYPE[t].perk, ...G.weaponTraits(w)].join('. ')}</small></span>${num(G.shownPower(w))}</div>`; }).join('')}</div>
+      <div class="sec">${arms()}</div>
       <div class="row even"><button data-a="help">How to play</button><button data-a="snd">Sound ${sound ? 'on' : 'off'}</button><button data-a="menu">Main menu</button><button data-a="quit">${sure ? 'Tap again to end' : 'End this run'}</button></div>
       <button class="main stick" data-a="back">Keep going</button>`,
     a => {
@@ -217,7 +252,7 @@ function walkTo(x, y) {
   stopWalk();
   const go = () => {
     const s = G.pathStep(run, x, y); if (!s) return;
-    const hp = run.hero.hp, ev = doAct({ t: 'move', dx: s[0], dy: s[1] });
+    const hp = run.hero.hp, ev = doAct({ t: 'move', dx: s[0], dy: s[1], walk: true });
     if (!ev || run.hero.hp < hp || G.danger(run) || !ev.some(e => e.e === 'step')) return;
     walkT = setTimeout(go, 95);
   };
@@ -238,23 +273,24 @@ stage.addEventListener('pointerup', e => {
   if (!touch || e.pointerId !== touch.id) return;
   const t = touch; touch = null; if (t.moved || !run) return;
   const c = view.tileAt(e.clientX, e.clientY), h = run.hero, dx = c.x - h.x, dy = c.y - h.y;
+  if (aim) { const { i, id } = aim; setAim(null); hud(); if (G.canAim(run, id, c.x, c.y)) doAct({ t: 'item', i, ...c }); return; }
   if (!dx && !dy) return void doAct({ t: 'wait' });
   const dir = [Math.sign(dx), Math.sign(dy)], foe = G.foeAt(run, c.x, c.y);
-  if ((!dx || !dy) && (Math.abs(dx + dy) === 1 || (foe && G.targets(run, ...dir).includes(foe)))) return void doAct({ t: 'move', dx: dir[0], dy: dir[1] });
+  if ((!dx || !dy) && foe && G.bestStrike(run, ...dir)?.foes.includes(foe)) return void doAct({ t: 'move', dx: dir[0], dy: dir[1] });
   walkTo(c.x, c.y);
 });
 stage.addEventListener('pointercancel', () => { touch = null; });
-$('slots').addEventListener('click', e => { if (e.target.closest('#flask')) return void doAct({ t: 'flask' }); const t = e.target.closest('[data-t]')?.dataset.t; if (t) { play('tap'); doAct({ t: 'slot', type: t }); } });
+$('slots').addEventListener('click', e => { if (e.target.closest('[data-t]')) { play('tap'); gear(); } });
+$('bag').addEventListener('click', e => { const i = e.target.closest('[data-i]')?.dataset.i; if (i) useItem(+i); });
 $('pause').addEventListener('click', () => { play('tap'); pause(); });
 const KEYS = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] };
 addEventListener('keydown', e => {
   unlock(); if ($('game').hidden || !$('sheet').hidden) return;
   const k = KEYS[e.key]; stopWalk();
   if (k) { e.preventDefault(); doAct({ t: 'move', dx: k[0], dy: k[1] }); }
-  else if (TYPES[+e.key - 1]) doAct({ t: 'slot', type: TYPES[+e.key - 1] });
+  else if (+e.key >= 1 && +e.key <= BAG.slots) useItem(+e.key - 1);
   else if (e.key === ' ') { e.preventDefault(); doAct({ t: 'wait' }); }
-  else if (e.key === 'q') doAct({ t: 'flask' });
-  else if (e.key === 'Escape') pause();
+  else if (e.key === 'Escape') { if (aim) { setAim(null); hud(); } else pause(); }
 });
 for (const n of ['pointerdown', 'touchend', 'click']) addEventListener(n, unlock, { capture: true, passive: true });
 for (const n of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(n, e => e.preventDefault());

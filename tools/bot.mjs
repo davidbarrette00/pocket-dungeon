@@ -9,7 +9,7 @@ export function playRun(profile, seed, tier = 0, maxTurns = 3000) {
     if (run.queue.length) {
       const q = run.queue[0];
       if (q.kind === 'loot') { const o = run.slots[q.weapon.type]; G.choose(run, !o || G.power(q.weapon) > G.power(o) ? 0 : 1); }
-      else G.choose(run, 0);
+      else G.choose(run, q.kind === 'swap' ? 3 : 0);
       continue;
     }
     if (run.phase === 'camp') {
@@ -17,6 +17,7 @@ export function playRun(profile, seed, tier = 0, maxTurns = 3000) {
       if (run.camp.offer && !run.slots[run.camp.offer.type] && G.campDo(run, 'buy')) continue;
       const s = TYPES.filter(t => run.slots[t]).sort((a, b) => G.power(run.slots[a]) - G.power(run.slots[b]));
       if (run.camp.train[0] && run.camp.trained < 1 && G.campDo(run, 'train', run.camp.train[0])) continue;
+      if (run.camp.goods.some((id, i) => G.campDo(run, 'good', i))) continue;
       if (G.campDo(run, 'forge', s[0])) continue;
       G.campDo(run, 'leave'); continue;
     }
@@ -26,24 +27,27 @@ export function playRun(profile, seed, tier = 0, maxTurns = 3000) {
 }
 export function decide(run) {
   const h = run.hero;
-  if (h.hp < h.mhp * 0.35 && h.flask) return { t: 'flask' };
   const foes = run.foes.filter(f => f.awake), hot = new Set(foes.flatMap(f => (f.wind ? f.wind.cells.map(([x, y]) => I(x, y)) : [])));
   if (hot.has(I(h.x, h.y))) {
-    const e = G.DIRS.find(([dx, dy]) => G.open(run, h.x + dx, h.y + dy) && !G.foeAt(run, h.x + dx, h.y + dy) && !hot.has(I(h.x + dx, h.y + dy)) && !G.targets(run, dx, dy).length);
-    if (e) return { t: 'move', dx: e[0], dy: e[1] };
+    const e = G.DIRS.find(([dx, dy]) => G.open(run, h.x + dx, h.y + dy) && !G.foeAt(run, h.x + dx, h.y + dy) && !hot.has(I(h.x + dx, h.y + dy)));
+    if (e) return { t: 'move', dx: e[0], dy: e[1], walk: true };
   }
-  let best = null, score = 0;
-  for (const type of TYPES) for (const [dx, dy] of G.DIRS) {
-    const t = run.slots[type] ? G.targets(run, dx, dy, type) : [];
-    if (!t.length || !t[0].awake) continue;
-    const s = t.reduce((a, f) => a + G.matchup(f, type), 0) * G.power(run.slots[type]);
-    if (s > score) { score = s; best = { type, dx, dy }; }
+  const has = id => run.bag.findIndex(s => s?.id === id), item = (id, at = {}) => ({ t: 'item', i: has(id), ...at }), near = foes.filter(f => G.visible(run, f.x, f.y));
+  const miss = h.mhp - h.hp;
+  if (h.hp < h.mhp * 0.4) { if (has('potion') >= 0 && miss >= 20) return item('potion'); if (has('bandage') >= 0) return item('bandage'); }
+  if (!near.length && miss >= 14 && has('bandage') >= 0) return item('bandage');
+  const big = near.some(f => FOES[f.k].boss || f.elite);
+  for (const id of ['acid', 'bomb']) if (has(id) >= 0 && (big || near.length > 1)) {
+    const at = G.bestAim(run, id), hits = at ? near.filter(f => Math.max(Math.abs(f.x - at.x), Math.abs(f.y - at.y)) <= 1) : [];
+    if ((hits.length > 1 || hits.some(f => FOES[f.k].boss || f.elite)) && !(id === 'acid' && hits.some(f => f.acid))) return item(id, at);
   }
-  if (best) { G.act(run, { t: 'slot', type: best.type }); return { t: 'move', dx: best.dx, dy: best.dy }; }
-  const go = p => { const s = p && G.pathStep(run, p.x, p.y); return s && { t: 'move', dx: s[0], dy: s[1] }; };
+  if (has('smoke') >= 0 && near.length > 1 && h.hp < h.mhp * 0.5) return item('smoke');
+  const best = G.DIRS.map(([dx, dy]) => ({ dx, dy, s: G.bestStrike(run, dx, dy)?.score || 0 })).sort((a, b) => b.s - a.s)[0];
+  if (best.s) return { t: 'move', dx: best.dx, dy: best.dy };
+  const go = p => { const s = p && G.pathStep(run, p.x, p.y); return s && { t: 'move', dx: s[0], dy: s[1], walk: true }; };
   const d = G.distances(run, h), by = (a, b) => d[I(a.x, a.y)] - d[I(b.x, b.y)];
   const vis = foes.sort(by)[0]; if (vis) { const m = go(vis); if (m) return m; }
-  const loot = run.props.filter(p => p.kind !== 'stairs' && G.isSeen(run, p.x, p.y) && !(p.kind === 'potion' && h.flask >= h.flaskMax && h.hp >= h.mhp)).sort(by);
+  const loot = run.props.filter(p => p.kind !== 'stairs' && G.isSeen(run, p.x, p.y) && !(p.kind === 'item' && !G.hasRoom(run, p.id))).sort(by);
   for (const l of loot) { const m = go(l); if (m) return m; }
   const edge = [];
   for (let y = 0; y < G.H; y++) for (let x = 0; x < G.W; x++) if (G.open(run, x, y) && G.isSeen(run, x, y) && !(x === h.x && y === h.y) && G.DIRS.some(([dx, dy]) => !G.isSeen(run, x + dx, y + dy))) edge.push({ x, y });

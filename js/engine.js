@@ -1,5 +1,5 @@
 // Pure rules: no DOM, no timers. A run is plain JSON, so it can be saved at any moment.
-import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, sanctumCost } from './data.js';
+import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, ITEMS, BAG, UTILITIES, sanctumCost } from './data.js';
 
 export const W = 17, H = 21;
 export const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -76,6 +76,13 @@ export const salvage = w => 4 + w.ilvl * 2 + w.rar * 5 + w.plus * 4;
 // Brings a run saved by an older version up to date.
 export function upgradeRun(run) {
   if (run.flow === undefined) { run.flow = 0; delete run.recent; }
+  if (!run.bag) { // flask charges became potions in a bag
+    run.bag = Array(BAG.slots).fill(null);
+    if (run.hero.flask) run.bag[0] = { id: 'potion', n: Math.min(BAG.stack, run.hero.flask) };
+    delete run.hero.flask; delete run.hero.flaskMax;
+    run.props = run.props.map(p => (p.kind === 'potion' ? { ...p, kind: 'item', id: 'potion', n: 1 } : p));
+    if (run.camp) run.camp.goods = [];
+  }
   return run;
 }
 export function newRun(profile, seed = (Math.random() * 2 ** 31) | 0, tier = 0) {
@@ -85,9 +92,9 @@ export function newRun(profile, seed = (Math.random() * 2 ** 31) | 0, tier = 0) 
     v: 1, seed, rng: seed, tier, floor: 0, turn: 0, phase: 'play', nid: 1,
     gold: 15 * u('purse'), stones: 0, kills: 0, luck: u('fortune'), choices: 3 + u('insight'), phoenix: u('phoenix'),
     base: { might: 0.06 * u('wrath'), steel: 0.08 * u('steel'), fire: 0.08 * u('fire'), frost: 0.08 * u('frost'), storm: 0.08 * u('storm') },
-    hero: { x: 0, y: 0, hp, mhp: hp, lvl: 1, xp: 0, guard: u('ward'), flask: 2 + u('flask'), flaskMax: 2 + u('flask') },
+    hero: { x: 0, y: 0, hp, mhp: hp, lvl: 1, xp: 0, guard: u('ward') },
     boons: {}, slots: { steel: { type: 'steel', shape: 'sword', rar: 0, ilvl: 1, plus: 0, affixes: [] }, fire: null, frost: null, storm: null },
-    active: 'steel', flow: 0, queue: [],
+    active: 'steel', flow: 0, queue: [], bag: [{ id: 'potion', n: 1 + u('flask') }, { id: 'bandage', n: 1 }, null],
   };
   for (const t of shuffle(run, ['fire', 'frost', 'storm']).slice(0, u('arsenal'))) run.slots[t] = makeWeapon(run, t, 1, 0);
   nextFloor(run);
@@ -97,8 +104,8 @@ export const biome = run => BIOMES[Math.floor((run.floor - 1) / 3)];
 export const isBossFloor = run => run.floor % 3 === 0;
 export const xpNeed = lvl => 9 + lvl * 7;
 const boon = (run, id) => run.boons[id] || 0;
-const hpScale = run => (1 + 0.46 * (run.floor - 1)) * (1 + 0.3 * run.tier);
-const dmgScale = run => (1 + 0.31 * (run.floor - 1)) * (1 + 0.22 * run.tier);
+const hpScale = run => (1 + 0.6 * (run.floor - 1)) * (1 + 0.3 * run.tier);
+const dmgScale = run => (1 + 0.45 * (run.floor - 1)) * (1 + 0.22 * run.tier);
 
 export function stats(run) {
   const b = id => boon(run, id);
@@ -116,7 +123,6 @@ export function stats(run) {
 // Surge: the active weapon hits harder and every other weapon you carry strikes too.
 export const flowMax = run => Math.max(FLOW.min, FLOW.full - boon(run, 'rhythm'));
 export const surging = run => run.flow >= flowMax(run);
-export const canUse = (run, t) => !!run.slots[t];
 
 // ---------- map ----------
 export function nextFloor(run) {
@@ -126,6 +132,7 @@ export function nextFloor(run) {
   run.seen = '0'.repeat(W * H);
   look(run);
   run.phase = 'play';
+  ready(run);
 }
 export const tile = (run, x, y) => (x < 0 || y < 0 || x >= W || y >= H ? '#' : run.map[I(x, y)]);
 export const open = (run, x, y) => tile(run, x, y) !== '#';
@@ -179,7 +186,10 @@ function rooms(run) {
   const others = far.slice(1);
   put(pick(run, others), 'chest');
   if (run.floor === 1 || chance(run, 0.45)) put(pick(run, others), 'chest');
-  if (chance(run, 0.5)) put(pick(run, others), 'potion');
+  const lay = id => put(pick(run, others), 'item', { id, n: 1 });
+  lay('bandage'); if (chance(run, 0.5)) lay('bandage');
+  if (chance(run, 0.3)) lay('potion');
+  if (chance(run, 0.6)) lay(pick(run, UTILITIES));
   if (chance(run, 0.4)) put(pick(run, others), 'shrine');
   const n = 5 + Math.min(4, Math.floor(run.floor / 3)) + ri(run, 0, 1);
   for (let i = 0; i < n; i++) {
@@ -237,8 +247,8 @@ function look(run) {
 export const danger = run => run.foes.some(f => f.awake && visible(run, f.x, f.y));
 
 // ---------- hero attacks ----------
-// Cells the active weapon covers in a direction, and the foes it would hit.
-export function targets(run, dx, dy, type = run.active) {
+// The foes a weapon would hit in a direction.
+export function targets(run, dx, dy, type) {
   const w = run.slots[type]; if (!w) return [];
   const s = shapeOf(w), hit = [];
   for (let i = 1; i <= (s.reach || 1); i++) {
@@ -250,10 +260,47 @@ export function targets(run, dx, dy, type = run.active) {
   if (hit.length && s.sweep) for (const f of run.foes) if (!hit.includes(f) && cheb(f, run.hero) === 1) hit.push(f);
   return hit;
 }
-export const matchup = (f, type) => (f.weak === type ? 1.6 : f.res === type ? 0.55 : 1);
+// Acid strips a foe's resistance and leaves it open to everything.
+export const matchup = (f, type) => (f.weak === type ? 1.6 : f.res === type && !f.acid ? 0.55 : 1) * (f.acid ? 1.3 : 1);
+const critChance = (run, w, st) => st.crit + (w.type === 'steel' ? 0.15 : 0) + (shapeOf(w).crit || 0) + (w.affixes.includes('keen') ? 0.15 : 0);
 
-function strike(run, foes, ev) {
-  const type = run.active, w = run.slots[type], surge = surging(run), main = foes[0];
+// Roughly how much good a weapon would do, so the hero can reach for the best one.
+function worth(run, type, foes) {
+  const w = run.slots[type], s = shapeOf(w), st = stats(run), one = power(w) * st.might * st.type(type) * (1 + 0.8 * critChance(run, w, st));
+  let sum = 0;
+  for (const f of foes) {
+    let d = one * matchup(f, type);
+    if (w.affixes.includes('brutal') && f.hp < f.mhp / 2) d *= 1.35;
+    if (w.affixes.includes('opener') && f.hp === f.mhp) d *= 1.4;
+    if (type === 'fire' && !f.burn) d *= 1 + 0.4 * (s.status || 1);
+    if (type === 'frost' && f.iceCd <= 0 && d < f.hp) d *= f.wind ? 3 : 1.2; // stopping a wind-up is worth more than damage
+    sum += Math.min(d, f.hp * 1.1) + d * 0.05; // little reward for overkill
+  }
+  if (type === 'storm') sum += one * (s.status ? 1 : 0.5) * Math.min(2, run.foes.filter(f => !foes.includes(f) && f.awake && cheb(f, foes[0]) <= 2 && sees(run, foes[0], f)).length);
+  return sum;
+}
+// The weapon the hero would use when striking this way, or null if nothing is in reach.
+export function bestStrike(run, dx, dy) {
+  let best = null;
+  for (const type of TYPES) {
+    const foes = targets(run, dx, dy, type);
+    if (!foes.length || !foes[0].awake) continue;
+    const score = worth(run, type, foes);
+    if (!best || score > best.score) best = { type, foes, score };
+  }
+  return best;
+}
+// Puts the right weapon in hand before the fight reaches the hero.
+export function ready(run) {
+  const here = DIRS.map(([dx, dy]) => bestStrike(run, dx, dy)).filter(Boolean).sort((a, b) => b.score - a.score)[0];
+  if (here) { run.active = here.type; return; }
+  const f = run.foes.filter(f => f.awake && visible(run, f.x, f.y)).sort((a, b) => manh(a, run.hero) - manh(b, run.hero))[0];
+  if (f) run.active = TYPES.filter(t => run.slots[t]).sort((a, b) => worth(run, b, [f]) - worth(run, a, [f]))[0];
+}
+
+function strike(run, { type, foes }, ev) {
+  run.active = type;
+  const w = run.slots[type], surge = surging(run), main = foes[0];
   ev.push({ e: 'swing', type, x: main.x, y: main.y, reach: shapeOf(w).reach || 1, surge });
   const gain = (matchup(main, type) > 1 ? 2 : 1) + (w.affixes.includes('lucid') ? 1 : 0);
   run.flow = surge ? 0 : Math.min(flowMax(run), run.flow + gain);
@@ -273,7 +320,7 @@ function strike(run, foes, ev) {
 function blow(run, type, foes, mul, ev) {
   const w = run.slots[type], s = shapeOf(w), st = stats(run), main = foes[0];
   const base = power(w) * st.might * st.type(type) * mul;
-  const critP = st.crit + (type === 'steel' ? 0.15 : 0) + (s.crit || 0) + (w.affixes.includes('keen') ? 0.15 : 0);
+  const critP = critChance(run, w, st);
   let first = 0;
   for (const f of foes) {
     const crit = chance(run, critP), m = matchup(f, type);
@@ -319,11 +366,15 @@ function kill(run, f, type, ev) {
     for (const o of run.foes) ev.push({ e: 'die', k: o.k, x: o.x, y: o.y, id: o.id });
     run.foes = [];
     if (run.floor === FLOORS) { run.phase = 'won'; ev.push({ e: 'won' }); return; }
-    run.props.push({ kind: 'stairs', x: 8, y: 4 }, { kind: 'chest', x: 7, y: 5, fine: true }, { kind: 'potion', x: 9, y: 5 });
+    run.props.push({ kind: 'stairs', x: 8, y: 4 }, { kind: 'chest', x: 7, y: 5, fine: true }, { kind: 'item', id: 'potion', n: 1, x: 9, y: 5 }, { kind: 'item', id: pick(run, UTILITIES), n: 1, x: 9, y: 4 });
   } else if (f.elite) addStones(run, 1 + run.tier, ev, f);
   else if (d.splits && !f.small) {
     let n = 0;
     for (const [dx, dy] of shuffle(run, [[0, 0], ...DIRS])) if (n < 2 && free(run, f.x + dx, f.y + dy)) { const s = spawn(run, f.k, f.x + dx, f.y + dy, 0.4); s.awake = true; s.cd = 1; n++; }
+  }
+  if (!d.boss && !f.small && !propAt(run, f.x, f.y)) {
+    const r = rnd(run), id = r < 0.09 ? 'bandage' : r < 0.13 ? pick(run, UTILITIES) : null;
+    if (id) run.props.push({ kind: 'item', id, n: 1, x: f.x, y: f.y });
   }
   h.xp += f.small ? 1 : d.xp * (f.elite ? 2 : 1);
   while (h.xp >= xpNeed(h.lvl)) { h.xp -= xpNeed(h.lvl); h.lvl++; run.queue.push({ kind: 'level', opts: rollBoons(run, run.choices) }); ev.push({ e: 'level' }); }
@@ -394,6 +445,7 @@ function foeTurn(run, f, dist, ev) {
   const d = FOES[f.k], h = run.hero;
   if (f.iceCd > 0) f.iceCd--;
   if (f.ice > 0) { f.ice--; return; }
+  if (f.stun > 0) { f.stun--; return; }
   if (!f.awake) return;
   if (d.shifts && run.turn % 5 === 0) {
     f.weak = pick(run, TYPES.filter(t => t !== f.weak)); f.res = pick(run, TYPES.filter(t => t !== f.weak));
@@ -434,6 +486,7 @@ function foeTurn(run, f, dist, ev) {
 function endTurn(run, ev) {
   run.turn++;
   for (const f of [...run.foes]) if (f.burn > 0 && f.hp > 0) { f.burn--; hurt(run, f, Math.max(1, f.burnD), 'fire', ev, { tick: true }); if (!f.burn) f.burnD = 0; }
+  for (const f of [...run.foes]) if (f.acid > 0 && f.hp > 0) { hurt(run, f, f.acidD, 'acid', ev, { tick: true }); f.acid--; }
   if (run.phase === 'play') {
     const dist = distances(run, run.hero);
     ev.push({ e: 'foes' });
@@ -441,11 +494,67 @@ function endTurn(run, ev) {
   }
   look(run);
 }
+// ---------- the bag ----------
+export const hasRoom = (run, id) => run.bag.some(s => !s || (s.id === id && s.n < BAG.stack));
+function stow(run, id, n) { // returns what did not fit
+  while (n > 0 && hasRoom(run, id)) {
+    const s = run.bag.find(s => s?.id === id && s.n < BAG.stack);
+    if (s) s.n++; else run.bag[run.bag.indexOf(null)] = { id, n: 1 };
+    n--;
+  }
+  return n;
+}
+export const healFor = (run, id) => Math.round(ITEMS[id].heal * (1 + 0.3 * boon(run, 'flask')));
+export const splash = (run, x, y) => {
+  const out = [];
+  for (let j = y - 1; j <= y + 1; j++) for (let i = x - 1; i <= x + 1; i++) if (open(run, i, j)) out.push([i, j]);
+  return out;
+};
+export const canAim = (run, id, x, y) => cheb(run.hero, { x, y }) <= BAG.range && open(run, x, y) && visible(run, x, y) && (id !== 'blink' || free(run, x, y));
+// Where the hero would throw it if left to choose.
+export function bestAim(run, id) {
+  let best = null, top = 0;
+  const foes = run.foes.filter(f => f.awake && visible(run, f.x, f.y)), h = run.hero, hot = (x, y) => run.foes.some(f => f.wind?.cells.some(c => c[0] === x && c[1] === y));
+  for (let y = h.y - BAG.range; y <= h.y + BAG.range; y++) for (let x = h.x - BAG.range; x <= h.x + BAG.range; x++) {
+    if (!canAim(run, id, x, y)) continue;
+    let v = 0;
+    if (id === 'blink') v = 1 + (foes.length ? Math.min(...foes.map(f => manh(f, { x, y }))) * 3 : 0) + manh(h, { x, y }) * 0.1 - (hot(x, y) ? 50 : 0);
+    else for (const f of foes) if (cheb(f, { x, y }) <= 1) v += 1 + (FOES[f.k].boss || f.elite ? 1 : 0) + (f.x === x && f.y === y ? 0.5 : 0) - (id === 'acid' && f.acid ? 0.9 : 0);
+    if (v > top) { top = v; best = { x, y }; }
+  }
+  return best;
+}
+export const canUseItem = (run, i) => { const s = run.bag[i]; return !!s && (!ITEMS[s.id].heal || run.hero.hp < run.hero.mhp); };
+function useItem(run, i, x, y, ev) {
+  if (!canUseItem(run, i)) return false;
+  const s = run.bag[i], id = s.id, d = ITEMS[id], h = run.hero;
+  if (d.aim && !canAim(run, id, x, y)) return false;
+  if (--s.n <= 0) run.bag[i] = null;
+  if (d.heal) { const n = Math.min(h.mhp - h.hp, healFor(run, id)); h.hp += n; ev.push({ e: 'heal', n, big: true }); }
+  if (id === 'blink') { ev.push({ e: 'blink', x0: h.x, y0: h.y, x, y }); h.x = x; h.y = y; pickUp(run, ev); }
+  if (id === 'smoke') {
+    ev.push({ e: 'smoke', r: d.reach });
+    for (const f of run.foes) if (cheb(f, h) <= d.reach && visible(run, f.x, f.y)) { f.stun = FOES[f.k].boss ? 1 : 2; f.wind = null; f.awake = true; }
+  }
+  if (id === 'bomb' || id === 'acid') {
+    const cells = splash(run, x, y), dmg = Math.round(d.dmg * hpScale(run));
+    ev.push({ e: 'throw', id, x, y, cells });
+    for (const f of run.foes.filter(f => cells.some(c => c[0] === f.x && c[1] === f.y))) {
+      if (id === 'acid') { f.acid = d.turns; f.acidD = Math.max(1, dmg); f.awake = true; }
+      else hurt(run, f, Math.max(1, Math.round(dmg * (0.9 + rnd(run) * 0.2))), 'bomb', ev);
+    }
+  }
+  return true;
+}
 function pickUp(run, ev) {
   const p = propAt(run, run.hero.x, run.hero.y), h = run.hero;
   if (!p) return;
   const gone = () => { run.props = run.props.filter(o => o !== p); };
-  if (p.kind === 'potion') { if (h.flask < h.flaskMax) { h.flask++; ev.push({ e: 'pick', text: '+1 flask' }); } else if (h.hp < h.mhp) { h.hp = Math.min(h.mhp, h.hp + 10); ev.push({ e: 'heal', n: 10 }); } else return; gone(); }
+  if (p.kind === 'item') {
+    p.n = stow(run, p.id, p.n);
+    if (!p.n) { gone(); ev.push({ e: 'pick', text: ITEMS[p.id].name }); }
+    else if (!p.asked) { p.asked = true; run.queue.push({ kind: 'swap', x: p.x, y: p.y }); }
+  }
   if (p.kind === 'chest') {
     gone(); ev.push({ e: 'chest' });
     addGold(run, ri(run, 4, 8) + run.floor, ev, p);
@@ -462,22 +571,24 @@ function pickUp(run, ev) {
 export function act(run, a) {
   const ev = [], h = run.hero;
   if (run.phase !== 'play' || run.queue.length) return ev;
-  if (a.t === 'slot') { if (run.slots[a.type]) run.active = a.type; return ev; } // switching is free
-  if (a.t === 'flask') {
-    if (!h.flask || h.hp >= h.mhp) return ev;
-    h.flask--; const n = Math.min(h.mhp - h.hp, Math.ceil(h.mhp * 0.45)); h.hp += n;
-    ev.push({ e: 'heal', n, big: true });
-    endTurn(run, ev); return ev;
+  if (a.t === 'item') {
+    if (useItem(run, a.i, a.x, a.y, ev) && run.phase === 'play') endTurn(run, ev);
+    ready(run); return ev;
   }
-  if (a.t === 'wait') { ev.push({ e: 'wait' }); endTurn(run, ev); return ev; }
+  if (a.t === 'wait') {
+    const p = propAt(run, h.x, h.y);
+    if (p?.kind === 'item') { p.asked = false; pickUp(run, ev); if (run.queue.length) return ev; }
+    ev.push({ e: 'wait' }); endTurn(run, ev); ready(run); return ev;
+  }
   if (a.t === 'move') {
-    const foes = targets(run, a.dx, a.dy);
-    if (foes.length && foes[0].awake) { strike(run, foes, ev); endTurn(run, ev); return ev; }
+    // walk: step even if a foe further along is in reach
+    const hit = bestStrike(run, a.dx, a.dy);
+    if (hit && !(a.walk && free(run, h.x + a.dx, h.y + a.dy))) { strike(run, hit, ev); endTurn(run, ev); ready(run); return ev; }
     const x = h.x + a.dx, y = h.y + a.dy;
     if (!free(run, x, y)) { ev.push({ e: 'bump', dx: a.dx, dy: a.dy }); return ev; }
     h.x = x; h.y = y; ev.push({ e: 'step' });
     pickUp(run, ev);
-    if (run.phase === 'play') endTurn(run, ev);
+    if (run.phase === 'play') { endTurn(run, ev); ready(run); }
   }
   return ev;
 }
@@ -487,31 +598,35 @@ export function applyBoon(run, id) {
   run.boons[id] = boon(run, id) + 1;
   const h = run.hero;
   if (id === 'vital') { h.mhp += 8; h.hp += 8; }
-  if (id === 'flask') { h.flaskMax++; h.flask++; }
 }
 export function choose(run, i) { // answers the first item in the queue
   const q = run.queue[0]; if (!q) return;
   if (q.kind === 'level') { if (!q.opts[i]) return; applyBoon(run, q.opts[i]); }
   if (q.kind === 'loot') {
     const old = run.slots[q.weapon.type];
-    if (i === 0) { run.slots[q.weapon.type] = q.weapon; run.active = q.weapon.type; if (old) run.gold += salvage(old); }
+    if (i === 0) { run.slots[q.weapon.type] = q.weapon; if (old) run.gold += salvage(old); }
     else run.gold += salvage(q.weapon);
   }
+  if (q.kind === 'swap' && run.bag[i]) { // trade places with what is on the floor
+    const p = propAt(run, q.x, q.y), old = run.bag[i];
+    run.bag[i] = { id: p.id, n: p.n }; p.id = old.id; p.n = old.n;
+  }
   run.queue.shift();
+  if (run.phase === 'play') ready(run);
 }
 function enterCamp(run, ev) {
   const h = run.hero;
   if (run.floor % 2 === 0) addStones(run, 1, ev, h); // depth itself pays a little
   h.hp = Math.min(h.mhp, h.hp + Math.ceil(h.mhp * 0.2));
-  h.flask = Math.min(h.flaskMax, h.flask + (isBossFloor(run) ? 2 : 0));
   const empty = TYPES.filter(t => !run.slots[t]);
   const type = pick(run, empty.length ? empty : TYPES);
   const w = makeWeapon(run, type, run.floor + 1, run.luck + 2);
-  run.camp = { train: rollBoons(run, 2), trained: 0, offer: w, offerCost: 16 + run.floor * 4 + w.rar * 10, meals: 0 };
+  run.camp = { train: rollBoons(run, 2), trained: 0, offer: w, offerCost: 16 + run.floor * 4 + w.rar * 10, meals: 0, goods: [chance(run, 0.5) ? 'potion' : 'bandage', pick(run, UTILITIES)] };
   run.phase = 'camp';
 }
 export const trainCost = run => 16 + run.floor * 3 + run.camp.trained * 14;
 export const mealCost = run => 8 + run.floor * 2 + run.camp.meals * 8;
+export const goodCost = (run, id) => ITEMS[id].cost + run.floor * (id === 'bandage' ? 1 : 2);
 export function campDo(run, what, arg) {
   if (run.phase !== 'camp') return false;
   const c = run.camp, h = run.hero, pay = n => (run.gold >= n ? ((run.gold -= n), true) : false);
@@ -519,6 +634,7 @@ export function campDo(run, what, arg) {
   if (what === 'train') { if (!c.train.includes(arg) || !pay(trainCost(run))) return false; applyBoon(run, arg); c.trained++; c.train = c.train.filter(t => t !== arg); return true; }
   if (what === 'meal') { if (h.hp >= h.mhp || !pay(mealCost(run))) return false; h.hp = Math.min(h.mhp, h.hp + Math.ceil(h.mhp * 0.35)); c.meals++; return true; }
   if (what === 'buy') { if (!c.offer || !pay(c.offerCost)) return false; const old = run.slots[c.offer.type]; if (old) run.gold += salvage(old); run.slots[c.offer.type] = c.offer; c.offer = null; return true; }
+  if (what === 'good') { const id = c.goods[arg]; if (!id || !hasRoom(run, id) || !pay(goodCost(run, id))) return false; stow(run, id, 1); c.goods[arg] = null; return true; }
   if (what === 'leave') { run.camp = null; nextFloor(run); return true; }
   return false;
 }

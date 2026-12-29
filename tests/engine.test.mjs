@@ -10,6 +10,7 @@ const duel = (type, foe) => { // the hero beside one foe in an empty room
   run.map = Array.from({ length: G.W * G.H }, (_, i) => { const x = i % G.W, y = (i / G.W) | 0; return x && y && x < G.W - 1 && y < G.H - 1 ? '.' : '#'; }).join('');
   run.props = []; Object.assign(run.hero, { x: 5, y: 5, hp: 500, mhp: 500 });
   run.foes = [{ id: 99, x: 6, y: 5, hp: 400, mhp: 400, dmg: 3, burn: 0, burnD: 0, ice: 0, iceCd: 0, awake: true, wind: null, cd: 0, weak: null, res: null, k: 'rat', ...foe }];
+  run.slots = { steel: null, fire: null, frost: null, storm: null }; run.bag = [null, null, null];
   run.slots[type] = { type, shape: SHAPES[type][0].id, rar: 0, ilvl: 1, plus: 0, affixes: [] }; run.active = type;
   return run;
 };
@@ -53,13 +54,13 @@ test('stepping off red tiles avoids the hit', () => {
   const r = duel('steel', { k: 'golem', x: 9, y: 9, wind: { cells: [[5, 5]], mul: 2 } });
   assert.ok(!G.act(r, { t: 'move', dx: 0, dy: -1 }).some(e => e.e === 'ouch'));
 });
-const armed = foe => { const r = duel('steel', foe); for (const t of TYPES) r.slots[t] = { ...r.slots.steel, type: t, shape: SHAPES[t][0].id }; return r; };
+const armed = foe => { const r = duel('steel', foe); const steel = r.slots.steel; for (const t of TYPES) r.slots[t] = { ...steel, type: t, shape: SHAPES[t][0].id }; return r; };
 test('flow charges without switching weapons, then every weapon strikes at once', () => {
   const r = armed();
   for (let i = 0; i < FLOW.full; i++) { assert.equal(r.flow, i); assert.equal(new Set(hitRight(r).filter(e => e.e === 'hit' && !e.tick).map(e => e.type)).size, 1); }
   assert.ok(G.surging(r));
   assert.deepEqual(new Set(hitRight(r).filter(e => e.e === 'hit' && !e.tick).map(e => e.type)), new Set(TYPES));
-  assert.equal(r.flow, 0); assert.equal(r.active, 'steel');
+  assert.equal(r.flow, 0);
 });
 test('hitting a weakness charges flow twice as fast', () => { const r = armed({ weak: 'steel' }); hitRight(r); assert.equal(r.flow, 2); });
 test('a surge carries on to the next foe when the target falls', () => {
@@ -80,3 +81,35 @@ test('forging costs gold and raises power', () => {
   assert.ok(G.campDo(r, 'forge', 'steel')); assert.equal(r.gold, 0); assert.ok(G.power(r.slots.steel) > p); assert.ok(!G.campDo(r, 'forge', 'steel'));
 });
 test('every foe names real damage types', () => { for (const f of Object.values(FOES)) { assert.ok(TYPES.includes(f.weak)); assert.ok(f.res === null || TYPES.includes(f.res)); assert.notEqual(f.weak, f.res); } });
+
+const use = (r, i, at) => G.act(r, { t: 'item', i, ...at });
+test('the hero strikes with the best weapon for each foe', () => {
+  for (const t of TYPES) { const r = armed({ weak: t }); assert.equal(hitRight(r).find(e => e.e === 'swing').type, t); }
+  const r = armed({ weak: 'steel', wind: { cells: [[5, 5]], mul: 2 } }); // a wind-up is worth freezing
+  assert.equal(hitRight(r).find(e => e.e === 'swing').type, 'frost');
+});
+test('a tap can walk toward a foe that is already in reach', () => {
+  const r = duel('storm', { x: 7 }); r.slots.storm.shape = 'rod';
+  assert.ok(G.bestStrike(r, 1, 0)); G.act(r, { t: 'move', dx: 1, dy: 0, walk: true }); assert.equal(r.hero.x, 6);
+});
+test('potions heal 30 and bandages heal 10, and neither is wasted at full health', () => {
+  const r = duel('steel', { x: 14, y: 18, awake: false }); r.bag = [{ id: 'potion', n: 2 }, { id: 'bandage', n: 1 }, null];
+  use(r, 0); assert.equal(r.bag[0].n, 2); r.hero.hp = 100; use(r, 0); assert.equal(r.hero.hp, 130); use(r, 1); assert.equal(r.hero.hp, 140); assert.equal(r.bag[1], null);
+});
+test('the bag stacks to three, then asks before swapping', () => {
+  const r = duel('steel', { x: 14, y: 18, awake: false }); r.bag = [{ id: 'potion', n: 3 }, { id: 'bomb', n: 1 }, { id: 'smoke', n: 1 }];
+  r.props = [{ kind: 'item', id: 'bomb', n: 1, x: 6, y: 5 }, { kind: 'item', id: 'potion', n: 1, x: 7, y: 5 }];
+  hitRight(r); assert.equal(r.bag[1].n, 2); hitRight(r); assert.equal(r.queue[0].kind, 'swap');
+  G.choose(r, 2); assert.deepEqual(r.bag[2], { id: 'potion', n: 1 }); assert.equal(r.props[0].id, 'smoke');
+});
+test('bombs hit an area, acid strips resistance, smoke stuns, blink moves', () => {
+  let r = duel('steel', { x: 8 }); r.foes.push({ ...r.foes[0], id: 100, x: 9, y: 6 }); r.bag[0] = { id: 'bomb', n: 1 };
+  assert.ok(G.bestAim(r, 'bomb')); use(r, 0, { x: 8, y: 5 }); assert.ok(r.foes.every(f => f.hp < 400)); assert.equal(r.bag[0], null);
+  r = duel('steel', { res: 'steel' }); r.bag[0] = { id: 'acid', n: 1 }; const m = G.matchup(r.foes[0], 'steel'); use(r, 0, { x: 6, y: 5 }); assert.ok(G.matchup(r.foes[0], 'steel') > 2 * m);
+  r = duel('steel', { wind: { cells: [[5, 5]], mul: 2 } }); r.bag[0] = { id: 'smoke', n: 1 }; assert.ok(!use(r, 0).some(e => e.e === 'ouch'));
+  r = duel('steel'); r.bag[0] = { id: 'blink', n: 1 }; use(r, 0, { x: 6, y: 5 }); assert.equal(r.bag[0].n, 1); use(r, 0, { x: 3, y: 5 }); assert.equal(r.hero.x, 3);
+});
+test('flask charges in an older save become potions', () => {
+  const r = fresh(4); delete r.bag; r.hero.flask = 2; r.hero.flaskMax = 3; r.props.push({ kind: 'potion', x: 1, y: 1 }); G.upgradeRun(r);
+  assert.deepEqual(r.bag, [{ id: 'potion', n: 2 }, null, null]); assert.equal(r.props.at(-1).id, 'potion'); assert.ok(!('flask' in r.hero));
+});

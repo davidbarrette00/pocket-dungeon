@@ -85,6 +85,18 @@ export const FOES = {
 // Strikes to charge a Surge, and how hard the active and the other weapons hit during it
 export const FLOW = { full: 6, min: 4, active: 1.5, others: 0.7 };
 
+// Things carried in the bag. aim: you choose a tile within `range`; others work where you stand
+export const ITEMS = {
+  potion: { name: 'Potion', desc: 'Heal 30', heal: 30, cost: 18 },
+  bandage: { name: 'Bandage', desc: 'Heal 10', heal: 10, cost: 7 },
+  bomb: { name: 'Bomb', desc: '3 by 3 blast', more: 'Blasts 3 by 3 tiles. It never hurts you.', aim: true, dmg: 12, cost: 12 },
+  acid: { name: 'Acid', desc: 'Strips resistance', more: 'Splashes 3 by 3 tiles. For 5 turns foes lose their resistance and take 30% more damage.', aim: true, dmg: 2.5, turns: 5, cost: 11 },
+  smoke: { name: 'Smoke', desc: 'Stuns nearby foes', more: 'Foes within 3 tiles lose 2 turns. Bosses lose 1.', reach: 3, cost: 11 },
+  blink: { name: 'Blink', desc: 'Jump to a tile', more: 'Jump to any free tile in sight.', aim: true, cost: 9 },
+};
+export const BAG = { slots: 3, stack: 3, range: 5 };
+export const UTILITIES = ['bomb', 'bomb', 'acid', 'acid', 'smoke', 'blink'];
+
 // Attribute upgrades found during a run
 export const BOONS = {
   might: { name: 'Might', desc: '+12% damage with everything' },
@@ -95,7 +107,7 @@ export const BOONS = {
   feast: { name: 'Feast', desc: 'Heal 1 on every kill' },
   greed: { name: 'Greed', desc: '+25% gold found' },
   rhythm: { name: 'Rhythm', desc: 'A Surge takes 1 less flow to charge' },
-  flask: { name: 'Deep Flask', desc: '+1 flask charge, and refill one' },
+  flask: { name: 'Field Medic', desc: 'Potions and bandages heal 30% more' },
   steel: { name: 'Steel Adept', desc: '+25% Steel damage', type: 'steel' },
   fire: { name: 'Fire Adept', desc: '+25% Fire damage', type: 'fire' },
   frost: { name: 'Frost Adept', desc: '+25% Frost damage', type: 'frost' },
@@ -114,7 +126,7 @@ export const SANCTUM = [
   { id: 'storm', name: 'Storm Rite', desc: '+8% Storm damage', max: 5, base: 2, step: 1, type: 'storm' },
   { id: 'purse', name: 'Purse', desc: '+15 starting gold', max: 4, base: 2, step: 1 },
   { id: 'fortune', name: 'Fortune', desc: 'Rarer weapons turn up more often', max: 5, base: 3, step: 2 },
-  { id: 'flask', name: 'Big Flask', desc: '+1 flask charge', max: 2, base: 6, step: 6 },
+  { id: 'flask', name: 'Field Kit', desc: 'Start with 1 more potion', max: 2, base: 6, step: 6 },
   { id: 'insight', name: 'Insight', desc: 'One more choice at each level up', max: 1, base: 12, step: 0 },
   { id: 'phoenix', name: 'Second Dawn', desc: 'Once per run, rise again at half health', max: 1, base: 18, step: 0 },
 ];

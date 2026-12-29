@@ -4,10 +4,11 @@ import * as G from './engine.js';
 import * as S from './sprites.js';
 import { play } from './audio.js';
 
+const TINT = { ...TYPE, bomb: { color: '#ffb27a', dark: '#b94a22' }, acid: { color: '#b9e34b', dark: '#5b8a3a' } };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function createView(cv) {
   const g = cv.getContext('2d');
-  let px = 4, T = 64, vw = 0, vh = 0, padT = 0, padB = 0, run = null, shake = 0, hurtAt = -1e9;
+  let px = 4, T = 64, vw = 0, vh = 0, padT = 0, padB = 0, run = null, aim = null, shake = 0, hurtAt = -1e9;
   const cam = { x: 0, y: 0 }, pos = new Map(), fx = [], hero = { x: 0, y: 0, lx: 0, ly: 0, flash: -1e9, lean: 1 };
   let now = performance.now();
   const add = (delay, life, draw) => fx.push({ at: now + delay, life, draw });
@@ -29,7 +30,7 @@ export function createView(cv) {
   }
   function snap() { if (run) Object.assign(cam, camGoal()); }
   function setRun(r) {
-    run = r; pos.clear(); fx.length = 0;
+    run = r; aim = null; pos.clear(); fx.length = 0;
     if (r) { hero.x = r.hero.x; hero.y = r.hero.y; for (const f of r.foes) pos.set(f.id, { x: f.x, y: f.y, flash: -1e9, lx: 0, ly: 0 }); snap(); }
   }
 
@@ -80,12 +81,23 @@ export function createView(cv) {
         add(d - 60, 190, k => { const r = (1 - Math.min(1, k * 2.2)) * 1.5, X = (e.x + 0.5 + Math.cos(a) * r) * T - cam.x, Y = (e.y + 0.5 + Math.sin(a) * r) * T - cam.y; g.globalAlpha = k > 0.6 ? (1 - k) / 0.4 : 1; g.drawImage(spr, X - T * 0.6, Y - T * 0.6, T * 1.2, T * 1.2); });
         add(d, 260, k => { g.globalAlpha = 1 - k; g.strokeStyle = c.color; g.lineWidth = px * 3 * (1 - k); g.beginPath(); g.arc((e.x + 0.5) * T - cam.x, (e.y + 0.5) * T - cam.y, T * (0.3 + k * 1.1), 0, 7); g.stroke(); });
         shake = Math.max(shake, 6);
+      } else if (e.e === 'throw') {
+        const spr = S.item(e.id), x0 = h.x, y0 = h.y;
+        add(0, 230, k => { const X = (x0 + (e.x - x0) * k + 0.5) * T - cam.x, Y = (y0 + (e.y - y0) * k + 0.5 - Math.sin(k * 3.14) * 1.1) * T - cam.y; g.translate(X, Y); g.rotate(k * 7); g.drawImage(spr, -T * 0.4, -T * 0.4, T * 0.8, T * 0.8); });
+        d += 220; const c = TINT[e.id];
+        tilesFx(e.cells, c.color, d, 380); burst(e.x, e.y, [c.color, c.dark, '#fff'], 34, d, 2); setTimeout(() => play(e.id), d);
+        if (e.id === 'bomb') shake = 9;
+      } else if (e.e === 'smoke') {
+        play('smoke');
+        for (let i = 0; i < 14; i++) { const a = i * 2.4, r = Math.sqrt(i / 14) * e.r, x0 = h.x, y0 = h.y; add(i * 14, 620, k => { g.globalAlpha = (1 - k) * 0.6; g.fillStyle = i % 3 ? '#c9b59f' : '#f3e6d0'; const z = T * (0.35 + k * 0.5); g.beginPath(); g.arc((x0 + 0.5 + Math.cos(a) * r * (0.4 + k * 0.6)) * T - cam.x, (y0 + 0.5 + Math.sin(a) * r * (0.4 + k * 0.6)) * T - cam.y, z, 0, 7); g.fill(); }); }
+        d += 160;
+      } else if (e.e === 'blink') { play('blink'); burst(e.x0, e.y0, ['#a86a9a', '#fff'], 18, 0, 1); burst(e.x, e.y, ['#a86a9a', '#fff'], 18, 60, 1); hero.x = e.x; hero.y = e.y;
       } else if (e.e === 'flowfull') { play('full'); burst(h.x, h.y, ['#ffd95a', '#fff6d2'], 14, d + 60, 0.9);
       } else if (e.e === 'hit') {
         if (P) P.flash = now + d;
-        const c = TYPE[e.type].color;
+        const c = TINT[e.type].color;
         float(e.n + (e.crit ? '!' : ''), e.x + (volley && !e.tick ? (volley % 2 ? 0.45 : -0.45) : 0), e.y - (e.tick ? 0 : volley * 0.32), e.res ? '#a99aa8' : c, d, e.tick ? 0.8 : e.crit || e.weak ? 1.35 : 1);
-        burst(e.x, e.y, [c, TYPE[e.type].dark, '#fff'], e.weak ? 12 : 6, d, 0.7);
+        burst(e.x, e.y, [c, TINT[e.type].dark, '#fff'], e.weak ? 12 : 6, d, 0.7);
         if (e.crit) { play('crit'); shake = Math.max(shake, 3); }
       } else if (e.e === 'arc') bolt(e.x0, e.y0, e.x, e.y, TYPE.storm.color, d);
       else if (e.e === 'freeze') burst(e.x, e.y, ['#86d0ff', '#fff'], 14, d, 0.9);
@@ -181,15 +193,15 @@ export function createView(cv) {
       const X = (i % G.W) * T - cam.x, Y = ((i / G.W) | 0) * T - cam.y;
       g.fillStyle = `rgba(226,38,52,${0.62 + beat * 0.12})`; g.fillRect(X + px, Y + px, T - 2 * px, T - 2 * px);
     }
-    // what the active weapon can hit from here
+    // what the hero can hit from here, in the colour of the weapon that will be used
     const c = TYPE[run.active], reach = new Map();
-    for (const [dx, dy] of G.DIRS) for (const f of G.targets(run, dx, dy)) if (f.awake) reach.set(f.id, f);
-    for (const f of reach.values()) { const X = f.x * T - cam.x, Y = f.y * T - cam.y, q = 4 * px; g.fillStyle = c.color; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { g.fillRect(X + i * (T - q), Y + j * (T - px), q, px); g.fillRect(X + i * (T - px), Y + j * (T - q), px, q); } }
+    if (!aim) for (const [dx, dy] of G.DIRS) { const hit = G.bestStrike(run, dx, dy); if (hit) for (const f of hit.foes) reach.set(f, TYPE[hit.type].color); }
+    for (const [f, col] of reach) { const X = f.x * T - cam.x, Y = f.y * T - cam.y, q = 4 * px; g.fillStyle = col; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { g.fillRect(X + i * (T - q), Y + j * (T - px), q, px); g.fillRect(X + i * (T - px), Y + j * (T - q), px, q); } }
     for (const p of run.props) {
       if (!G.isSeen(run, p.x, p.y)) continue;
       const X = p.x * T - cam.x, Y = p.y * T - cam.y;
       if (p.kind === 'stairs') { g.fillStyle = '#120a11'; g.fillRect(X + px, Y + px, 14 * px, 14 * px); for (let i = 0; i < 4; i++) { g.fillStyle = [b.edge, b.wall, b.top, b.deep][i]; g.fillRect(X + (2 + i) * px, Y + (2 + i * 3) * px, (12 - i * 2) * px, 2 * px); } }
-      else { shadow(p.x, p.y, 0.8); sprite(S.item(p.kind), p.x, p.y, 1, p.kind === 'potion' ? Math.round(beat) - 1 : -1); }
+      else { shadow(p.x, p.y, 0.8); sprite(S.item(p.id || p.kind), p.x, p.y, p.kind === 'item' ? 0.86 : 1, p.kind === 'item' ? Math.round(beat) - 1 : -1); }
     }
     const order = [...run.foes].sort((a, z) => a.y - z.y);
     const drawHero = () => {
@@ -215,6 +227,8 @@ export function createView(cv) {
       shadow(x, y, s);
       const fly = f.k === 'bat' || f.k === 'wisp' || f.k === 'eye' ? Math.round(beat * 1.4) - 2 : Math.sin(now / 300 + f.id) > 0.5 && !calm ? -1 : 0;
       const r = sprite(fl > 0 && fl < 110 ? S.flash(f.k) : f.ice > 0 ? S.iced(f.k) : S.creature(f.k), x, y, s, f.ice > 0 ? 0 : fly);
+      if (f.acid > 0) { g.fillStyle = '#b9e34b'; for (let i = 0; i < 4; i++) { const q = calm ? 0.5 : (now / 700 + i * 0.27) % 1; g.fillRect(snapPx(r.X + r.w * (0.2 + i * 0.2)), snapPx(r.Y + r.h * (0.25 + q * 0.7)), px, px * 2); } }
+      if (f.stun > 0) { g.fillStyle = '#f3e6d0'; for (let i = 0; i < 3; i++) { const a = (calm ? 0 : now / 250) + i * 2.09; g.fillRect(snapPx(r.X + r.w / 2 + Math.cos(a) * T * 0.36), snapPx(r.Y + Math.sin(a) * T * 0.1), px * 2, px * 2); } }
       if (f.burn > 0 && !calm) { g.fillStyle = Math.random() > 0.5 ? '#ff8a3d' : '#ffdf4f'; for (let i = 0; i < 4; i++) g.fillRect(snapPx(r.X + Math.random() * r.w), snapPx(r.Y + Math.random() * r.h), px * 1, px * 2); }
       const bw = T * 0.72, bx = Math.round((x + 0.5) * T - cam.x - bw / 2 + 2 * px), by = Math.max(px * 3, r.Y - 3 * px);
       if (f.hp < f.mhp || boss) { g.fillStyle = '#150c14'; g.fillRect(bx - px, by - px, bw + 2 * px, 4 * px); g.fillStyle = '#d8433f'; g.fillRect(bx, by, Math.max(px, (bw * f.hp) / f.mhp), 2 * px); }
@@ -223,6 +237,10 @@ export function createView(cv) {
     if (!done) drawHero();
     for (let i = fx.length - 1; i >= 0; i--) { const e = fx[i], k = (now - e.at) / e.life; if (k >= 1) fx.splice(i, 1); else if (k >= 0) { g.save(); e.draw(k); g.restore(); } }
     g.globalAlpha = 1;
+    if (aim) { // where a thrown item can land, and what it will cover
+      for (let y = h.y - 5; y <= h.y + 5; y++) for (let x = h.x - 5; x <= h.x + 5; x++) if (G.canAim(run, aim.id, x, y)) { g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x * T - cam.x + px, y * T - cam.y + px, T - 2 * px, T - 2 * px); }
+      if (aim.at) for (const [x, y] of aim.id === 'blink' ? [[aim.at.x, aim.at.y]] : G.splash(run, aim.at.x, aim.at.y)) { g.fillStyle = (TINT[aim.id]?.color || '#d79ac9') + (beat > 0 ? 'a0' : '80'); g.fillRect(x * T - cam.x + px, y * T - cam.y + px, T - 2 * px, T - 2 * px); }
+    }
     const lx = (hero.x + 0.5) * T - cam.x, ly = (hero.y + 0.5) * T - cam.y, light = g.createRadialGradient(lx, ly, T * 2.6, lx, ly, T * 7);
     light.addColorStop(0, b.deep + '00'); light.addColorStop(1, b.deep + 'd0'); g.fillStyle = light; g.fillRect(0, 0, vw, vh);
     const hk = (now - hurtAt) / 320, low = h.hp > 0 && h.hp < h.mhp * 0.3;
@@ -237,7 +255,7 @@ export function createView(cv) {
   new ResizeObserver(resize).observe(cv);
   resize();
   return {
-    setRun, events, resize,
+    setRun, events, resize, setAim(a) { aim = a; },
     tileAt(cx, cy) { const r = cv.getBoundingClientRect(), k = cv.width / r.width; return { x: Math.floor(((cx - r.left) * k + cam.x) / T), y: Math.floor(((cy - r.top) * k + cam.y) / T) }; },
   };
 }

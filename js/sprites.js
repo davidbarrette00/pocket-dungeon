@@ -37,6 +37,11 @@ const ICON = {
 };
 const ITEM = {
   potion: `............|....nnnn....|.....vv.....|.....vv.....|....vrrv....|...vrrrrv...|..vrrWrrrv..|..vrWrrrrv..|..vrrrrrrv..|..vRrrrrRv..|...vRRRRv...|....vvvv....`,
+  bandage: `............|............|..wwwwwwww..|.wwwwrrwwwv.|.wwwwrrwwwv.|.wwrrrrrrwv.|.wwrrrrrrwv.|.wwwwrrwwwv.|.wwwwrrwwwv.|..vvvvvvvv..|............|............`,
+  bomb: `.......oy...|......n..o..|.....nn.....|....GGGG....|...GGGGGG...|..GWgGGGGG..|..GgGGGGGG..|..GGGGGGGP..|..GGGGGGPP..|...GGGGPP...|....PPPP....|............`,
+  acid: `............|....nnnn....|.....vv.....|.....vv.....|....veev....|...veeeev...|..veeWeeev..|..veWeeeev..|..veeeeeev..|..vEeeeeEv..|...vEEEEv...|....vvvv....`,
+  smoke: `............|.....vvv....|...vWWWvv...|..vWWWWWvv..|.vvWWWWvvgv.|.vWWWWWWvvg.|vWWWvWWWWvvg|vWWvWWWWvvvg|.vvvvWWvvvg.|..ggvvvvgg..|....gggg....|............`,
+  blink: `.....pp.....|....pWpp....|...pWWppP...|...pWpppP...|..pWWpppPP..|..pWppppPP..|..ppppppPP..|...ppppPP...|...pppPPP...|....ppPP....|.....PP.....|............`,
   stone: `............|.....mm.....|....mmmm....|...mWmmMm...|..mWmmmMMm..|..mmmmmMMm..|..mmmmmMMm..|...mmmMMm...|....mmMm....|.....MM.....|............|............`,
   gold: `............|............|....yyyy....|...yyyyyy...|..yyYYyyyy..|..yYyyyyyy..|..yYyyyyYy..|..yyyyyYYy..|...yyyYYy...|....YYYY....|............|............`,
   chest: `............|............|..nnnnnnnn..|.nnnnnnnnnn.|.nNNNNNNNNn.|.yyyyyyyyyy.|.NNNNyyNNNN.|.nnnnykynnn.|.nnnnyynnnn.|.nnnnnnnnnn.|.NNNNNNNNNN.|............`,
