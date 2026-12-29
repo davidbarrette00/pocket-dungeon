@@ -1,0 +1,11 @@
+// Raise RELEASE with every push that goes live, and say in NEWS what a player will notice.
+export const RELEASE = 6;
+// [release, icon, text]: shown once after an update, only what is new since the last one played
+export const NEWS = [
+  [3, 'sword', 'The hero now strikes with the best weapon for each foe. There is no need to switch by hand.'],
+  [3, 'bomb', 'A bag with three slots sits below your weapons, for potions, bandages, bombs and more.'],
+  [4, 'bandage', 'Bandages look like a sticking plaster and heal 10. Potions heal 30.'],
+  [4, 'stone', 'Spend moonstones under Upgrades in the main menu. Options has the difficulty.'],
+  [5, 'wolf', 'Free companions from cages. Tap their picture to switch between attack and defend.'],
+  [6, 'gear', 'The game now updates itself whenever you come back to it.'],
+];

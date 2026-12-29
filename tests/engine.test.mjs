@@ -190,3 +190,8 @@ test('a defending companion keeps clear of foes, does not strike and takes half 
   const hit = stance => { let sum = 0; for (let s = 1; s < 60; s++) { const r = withPet('golem', { x: 7, y: 5, dmg: 40, wind: { cells: Array.from({ length: G.W * G.H }, (_, i) => [i % G.W, (i / G.W) | 0]), mul: 1 } }); r.rng = s; r.pet.hp = 99; r.stance = stance; r.hero.hp = 9999; sum += wait(r).filter(e => e.e === 'petouch').reduce((a, e) => a + e.n, 0); } return sum; };
   assert.ok(Math.abs(hit('defend') / hit('attack') - 0.5) < 0.05);
 });
+test('the release has something to say, and the service worker carries its number', async () => {
+  const { RELEASE, NEWS } = await import('../js/version.js'), { readFileSync } = await import('node:fs');
+  assert.ok(NEWS.some(n => n[0] === RELEASE)); assert.ok(NEWS.every((n, i) => !i || n[0] >= NEWS[i - 1][0]));
+  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), new RegExp(`RELEASE = ${RELEASE};`));
+});

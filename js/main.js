@@ -3,14 +3,16 @@ import * as G from './engine.js';
 import * as S from './sprites.js';
 import { createView, drawTitle, petSprite } from './view.js';
 import { play, unlock, setSound } from './audio.js';
+import { RELEASE, NEWS } from './version.js';
+import { keepCurrent, updateNow } from './update.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'pocket-dungeon-v1';
 const hot = window.claude?.hot; // only present when previewed as a Claude artifact
-let profile = G.newProfile(), run = null, sound = true, seenHelp = false, mode = 'normal';
+let profile = G.newProfile(), run = null, sound = true, seenHelp = false, mode = 'normal', seen = RELEASE; // seen: the last release played on this phone
 
 // ---------- saving ----------
-const pack = () => ({ profile, run, sound, seenHelp, mode });
+const pack = () => ({ profile, run, sound, seenHelp, mode, release: seen });
 function load() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(KEY)); } catch { /* private mode or damaged save */ }
@@ -18,6 +20,7 @@ function load() {
   if (d?.profile?.v === 1) profile = { ...profile, ...d.profile };
   if (d?.run?.v === 1) run = G.upgradeRun(d.run);
   if (MODES[d?.mode]) mode = d.mode;
+  if (d) seen = d.release || 2; // releases before 6 did not write it down
   sound = d?.sound ?? true; seenHelp = !!d?.seenHelp; setSound(sound);
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch { /* play on without saving */ } }
@@ -62,7 +65,8 @@ function title() {
     (live ? `<button class="main" data-a="go">Continue on floor ${run.floor}</button>` : '<button class="main" data-a="new">Start a run</button>') +
     (profile.tier && !live ? `<button class="wide" data-a="tier"><span>Depth ${tierPick + 1} of ${profile.tier + 1}</span><small>${tierPick ? 'Tougher foes, more moonstones' : 'Tap to change'}</small></button>` : '') +
     `<button class="wide" data-a="sanctum"><span>Upgrades${n ? '<i class="new"></i>' : ''}</span>${moon(profile.stones)}</button>` +
-    (live ? '<button data-a="fresh">New run</button>' : '<button data-a="help">How to play</button>') + '<button data-a="options">Options</button>';
+    (live ? '<button data-a="fresh">New run</button>' : '<button data-a="help">How to play</button>') + `<button data-a="options">Options</button><p id="ver">Version ${RELEASE}</p>`;
+  switchOver();
 }
 $('menu').addEventListener('click', e => {
   const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
@@ -95,7 +99,8 @@ function options(from = leave) {
   leave = from; closeSheet(); show('options');
   $('options').innerHTML = `<header><h2>Options</h2></header><div class="list"><h3>Difficulty</h3><div class="seg" role="radiogroup" aria-label="Difficulty">${Object.entries(MODES).map(([id, m]) => `<button role="radio" aria-checked="${mode === id}" data-m="${id}">${m.name}</button>`).join('')}</div>
       <p>${MODES[mode].desc} You can change this at any time, even during a run.</p>
-      <h3>Game</h3><div class="group"><button data-o="snd" role="switch" aria-checked="${sound}"><strong>Sound</strong><i class="sw"></i></button><button data-o="help"><strong>How to play</strong></button></div></div>
+      <h3>Game</h3><div class="group"><button data-o="snd" role="switch" aria-checked="${sound}"><strong>Sound</strong><i class="sw"></i></button><button data-o="help"><strong>How to play</strong></button></div>
+      <h3>Version ${RELEASE}</h3><div class="group"><button data-o="news"><strong>What's new</strong></button>${hot ? '' : '<button data-o="check"><strong>Check for updates</strong><small id="upd"></small></button>'}</div></div>
     <div class="foot"><button class="main" data-back>${leave === title ? 'Main menu' : 'Back to the run'}</button></div>`;
 }
 $('options').addEventListener('click', e => {
@@ -104,8 +109,18 @@ $('options').addEventListener('click', e => {
   if (b.dataset.m) { mode = b.dataset.m; if (run) run.mode = mode; }
   if (b.dataset.o === 'snd') { sound = !sound; setSound(sound); }
   play('tap'); save();
-  if (b.dataset.o === 'help') help(closeSheet); else options();
+  if (b.dataset.o === 'help') return help(closeSheet);
+  if (b.dataset.o === 'news') return news(2, closeSheet);
+  if (b.dataset.o === 'check') {
+    $('upd').textContent = 'Checking';
+    return void updateNow().then(r => { const u = $('upd'); if (u) u.textContent = { current: 'You have the newest', offline: 'No connection', later: 'Close the app and open it again' }[r]; });
+  }
+  options();
 });
+function news(since, then) {
+  const pic = k => (k === 'sword' ? sword() : img(COMPANIONS[k] ? petSprite(k) : S.item(k)));
+  sheet(`<div class="ttl"><h2>What's new</h2><p>Version ${RELEASE}</p></div><ul class="how">${NEWS.filter(n => n[0] > since).slice(-6).map(([, k, t]) => `<li>${pic(k)}<span>${t}</span></li>`).join('')}</ul><button class="main stick" data-a="ok">Got it</button>`, then);
+}
 function help(then) {
   seenHelp = true; save();
   const li = (pic, t) => `<li>${pic}<span>${t}</span></li>`;
@@ -353,11 +368,19 @@ load();
 // the game was closed on the death screen: keep what that run earned
 if (run) { if (playing()) { G.bankStones(profile, run); run.mode = mode; } else { G.bank(profile, run); run = null; } save(); }
 hot?.snapshot?.(pack);
-title();
+// An update waits for a good moment: the main menu, or coming back to the app before touching anything.
+let touched = true;
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') touched = false; });
+for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { touched = true; }, true);
+const mark = v => { try { if (v) sessionStorage.setItem(KEY, v); else { const o = sessionStorage.getItem(KEY); sessionStorage.removeItem(KEY); return o; } } catch { /* no session storage */ } return null; };
+const switchOver = keepCurrent(() => {
+  if (!$('sheet').hidden && $('game').hidden) return false;
+  if ($('title').hidden && touched) return false;
+  save(); if (!$('game').hidden) mark('playing'); // go straight back into the run after the reload
+  return true;
+});
+const again = mark() === 'playing' && playing();
+again ? resume(true) : title();
+if (seen < RELEASE && $('sheet').hidden) { const since = seen; seen = RELEASE; save(); news(since, () => { closeSheet(); if (again) next(); }); }
 document.fonts?.ready.then(() => { if (!$('title').hidden) drawTitle($('poster')); });
 navigator.storage?.persist?.().catch(() => {});
-if ('serviceWorker' in navigator) {
-  // when a new version has downloaded, switch to it straight away unless a run is on screen
-  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!$('title').hidden && $('sheet').hidden) location.reload(); });
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-}

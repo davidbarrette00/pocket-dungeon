@@ -29,6 +29,7 @@ npm start          # serve locally
 npm test           # rules, map generation, full simulated runs
 npm run balance    # how far a careful bot gets, run by run
 npm run build      # run after every change: stamps sw.js so phones pick up the update
+                   # for a push that goes live, first raise RELEASE in js/version.js
 ```
 
 Fonts: Jersey 15 and Figtree, both under the SIL Open Font License (see `fonts/`).
