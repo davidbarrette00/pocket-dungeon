@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPES, FOES, SANCTUM, SHAPES, FLOORS, FLOW, COMPANIONS, CLASSES, BOONS } from '../js/data.js';
+import { TYPES, FOES, SANCTUM, SHAPES, FLOORS, FLOW, COMPANIONS, CLASSES, BOONS, TWISTS, TRAPS } from '../js/data.js';
 import * as G from '../js/engine.js';
 import { playRun, spend } from '../tools/bot.mjs';
 
@@ -16,14 +16,15 @@ const duel = (type, foe) => { // the hero beside one foe in an empty room
 };
 const hitRight = run => G.act(run, { t: 'move', dx: 1, dy: 0 });
 
+const twists = [null, ...Object.keys(TWISTS)];
 test('every floor can be finished: stairs, chests and foes are reachable', () => {
   for (let s = 0; s < 150; s++) {
     const run = fresh(s);
     for (let f = 1; f < FLOORS; f++) {
       const d = G.distances(run, run.hero);
       if (!G.isBossFloor(run)) assert.ok(run.props.some(p => p.kind === 'stairs'), `stairs seed ${s} floor ${f}`);
-      for (const o of [...run.props, ...run.foes]) assert.ok(d[o.y * G.W + o.x] < 999, `${o.kind || o.k} seed ${s} floor ${f}`);
-      G.nextFloor(run);
+      for (const o of [...run.props.filter(p => p.kind !== 'barrel' && p.kind !== 'spikes'), ...run.foes]) assert.ok(d[o.y * G.W + o.x] < 999, `${o.kind || o.k} seed ${s} floor ${f}`);
+      G.nextFloor(run, twists[(s + f) % twists.length]);
     }
   }
 });
@@ -272,4 +273,41 @@ test('level ups only offer what suits the hero, and heroes unlock from what was 
 });
 test('a run saved before heroes existed loads as the Warrior', () => {
   const r = fresh(4); delete r.cls; delete r.charge; G.upgradeRun(r); assert.equal(r.cls, 'warrior'); assert.ok(G.skillReady(r)); G.act(r, { t: 'wait' });
+});
+// ---------- barrels, spikes and paths ----------
+const barrel = (x, y) => ({ kind: 'barrel', x, y }), spikes = (x, y) => ({ kind: 'spikes', x, y });
+test('a kicked barrel rolls until it meets a foe and blows up, sparing the hero and the companion', () => {
+  const r = as('warrior', { x: 9 }); r.props = [barrel(6, 5)]; extra(r, [9, 6], [12, 5]); r.pet = { k: 'wolf', lvl: 1, extra: 0, hp: 9, cd: 0, x: 8, y: 4 }; r.stance = 'defend';
+  const hp = r.hero.hp, ev = swipe(r); assert.ok(ev.some(e => e.e === 'kick' && e.x === 9)); assert.ok(r.foes[0].hp < 400 && r.foes[1].hp < 400 && r.foes[2].hp === 400);
+  assert.equal(r.hero.hp, hp); assert.equal(r.pet.hp, 9); assert.equal(r.props.length, 0); assert.equal(r.hero.x, 5);
+  const w = as('warrior', { x: 12, y: 12 }); w.props = [barrel(6, 5)]; const ev2 = swipe(w); assert.ok(ev2.some(e => e.e === 'boom' && e.x === G.W - 2), 'an empty roll ends at the wall');
+});
+test('barrels set each other off, and walking never kicks one', () => {
+  const r = as('warrior', { x: 10 }); r.props = [barrel(6, 5), barrel(8, 5), barrel(9, 6)]; assert.equal(swipe(r).filter(e => e.e === 'boom').length, 2); assert.ok(r.foes[0].hp < 400);
+  const w = as('warrior', { x: 12 }); w.props = [barrel(6, 5)]; G.act(w, { t: 'move', dx: 1, dy: 0, walk: true }); assert.equal(w.props.length, 1); assert.equal(w.hero.x, 5);
+  w.seen = '1'.repeat(G.W * G.H); assert.notDeepEqual(G.pathStep(w, 9, 5), [1, 0], 'auto-walk goes around'); w.props = [spikes(6, 5)]; assert.notDeepEqual(G.pathStep(w, 9, 5), [1, 0]);
+});
+test('a wand shoots a barrel beside a foe, a sword cannot', () => {
+  const at = { x: 8, y: 6, ...still }, r = ranger(at); r.props = [barrel(8, 5)]; assert.deepEqual(G.plan(r, 1, 0).barrel, { x: 8, y: 5 }); swipe(r); assert.ok(r.foes[0].hp < 400); assert.equal(r.hero.x, 5);
+  const s = ranger(at, ['steel']); s.props = [barrel(8, 5)]; assert.ok(!G.plan(s, 1, 0)); swipe(s); assert.equal(s.hero.x, 6);
+  const lone = ranger({ x: 12, y: 12, ...still }); lone.props = [barrel(8, 5)]; swipe(lone); assert.equal(lone.hero.x, 6, 'nothing to hit, so the hero just walks');
+});
+test('foes knocked onto spikes or into a barrel are hurt, and foes do not walk onto spikes', () => {
+  const slam = props => { const r = as('warrior', { x: 6 }); r.props = props; skill(r); return 400 - r.foes[0].hp; };
+  const plain = slam([]), a = slam([spikes(7, 5)]), b = slam([barrel(7, 5)]); assert.ok(a > plain + 4 && b > plain + 6, `${plain} ${a} ${b}`);
+  const r = as('warrior', { x: 9, ice: 0 }); r.props = [spikes(8, 5), spikes(8, 4), spikes(8, 6)]; for (let i = 0; i < 12; i++) { G.act(r, { t: 'wait' }); assert.ok(!G.spikesAt(r, r.foes[0].x, r.foes[0].y)); }
+});
+test('spikes hurt the hero but never kill, and there is always a way out of them', () => {
+  const m = as('warrior', { x: 12, y: 12 }); m.seen = '1'.repeat(G.W * G.H); m.props = [[5, 5], [6, 5], [4, 5], [5, 4], [5, 6]].map(c => spikes(...c)); assert.ok(G.pathStep(m, 9, 5));
+  const r = as('warrior', { x: 12, y: 12 }); r.props = [spikes(6, 5)]; r.hero.hp = r.hero.mhp = 40; swipe(r); assert.equal(r.hero.hp, 36); Object.assign(r.hero, { x: 5, y: 5, hp: 2 }); swipe(r); assert.equal(r.hero.hp, 1); assert.equal(r.phase, 'play');
+});
+test('camp offers two different paths, none before a boss, and the floor holds what was promised', () => {
+  const at = (floor, s) => { const r = fresh(s); r.floor = floor; r.foes = []; r.props = [{ kind: 'stairs', x: r.hero.x, y: r.hero.y }]; const [dx, dy] = G.DIRS.find(([x, y]) => G.open(r, r.hero.x + x, r.hero.y + y)); r.props[0].x += dx; r.props[0].y += dy; G.act(r, { t: 'move', dx, dy }); return r; };
+  for (let s = 0; s < 40; s++) { const r = at(3, s); assert.equal(new Set(r.camp.paths).size, 2); const want = r.camp.paths[1]; G.campDo(r, 'leave', '1'); assert.equal(r.twist, want); assert.equal(at(2, s).camp.paths, null); }
+  const made = (twist, s) => { const r = fresh(s); r.floor = 3; G.nextFloor(r, twist); return r; }, n = (r, k) => r.props.filter(p => p.kind === k).length;
+  for (let s = 0; s < 40; s++) {
+    assert.equal(n(made('armory', s), 'chest'), 2); assert.equal(n(made('vault', s), 'stone'), 2); assert.equal(made('vault', s).foes.filter(f => f.elite).length, 2); assert.equal(n(made('kennel', s), 'cage'), 1); assert.equal(n(made('garden', s), 'shrine'), 1);
+    assert.ok(n(made('powder', s), 'barrel') >= 5); assert.ok(n(made('thorns', s), 'spikes') >= 8);
+  }
+  const old = at(3, 1); delete old.camp.paths; assert.ok(G.campDo(old, 'leave')); assert.equal(old.twist, null);
 });

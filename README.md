@@ -18,6 +18,8 @@ After the first visit it works offline. Progress is saved on that phone only.
 - **Steel** crits, **Fire** burns, **Frost** freezes and cancels attacks, **Storm** arcs. Each has one weapon slot, and the hero always strikes with the best weapon for the foe. The mark by a foe shows its weakness.
 - Hits from range *mark* a foe, up to twice, and the next close strike uses the marks for far more damage. A foe with two marks can be leapt at from three tiles away, and is knocked back. Wands and javelins are weaker up close.
 - The bag has three slots, each holding up to three of one item: potions, bandages, bombs, acid, smoke and blink stones.
+- Swipe into a barrel to kick it: it rolls until it hits something and blows up. Wands and javelins can set one off from afar. Foes knocked onto spikes are hurt.
+- After each floor you choose between two paths, and each next floor has a twist: a moon vault, a powder store, a pitch dark hall and more.
 - Cages hold companions: a wolf, drake, owl, fox or moss golem that fights beside you on its own. Tap its picture to switch between *attack* and *defend*, where it stays clear of foes and takes half damage. A companion that dies is gone for good.
 - Every strike builds *flow*, twice as fast on a weakness. When it is full, the next strike is a *Surge*: all your weapons hit at once.
 - **Gold** upgrades weapons and attributes during a run. **Moonstones** survive death and buy permanent upgrades from the main menu, which count at once. **Options** has the difficulty: Easy, Normal or Hard.

@@ -21,7 +21,7 @@ export function playRun(profile, seed, tier = 0, maxTurns = 3000, pal = null, ca
       if (run.camp.goods.some((id, i) => G.campDo(run, 'good', i))) continue;
       if (run.pet && run.pet.extra * 2 < run.floor && G.campDo(run, 'pet')) continue;
       if (G.campDo(run, 'forge', s[0])) continue;
-      G.campDo(run, 'leave'); continue;
+      G.campDo(run, 'leave', run.turn % 2); continue;
     }
     if (run.pet && careful) { const left = run.pet.hp / G.petStats(run).mhp; if (left < 0.45) run.stance = 'defend'; else if (left > 0.8) run.stance = 'attack'; }
     G.act(run, decide(run));
@@ -32,7 +32,7 @@ export function decide(run) {
   const h = run.hero;
   const foes = run.foes.filter(f => f.awake), hot = new Set(foes.flatMap(f => (f.wind ? f.wind.cells.map(([x, y]) => I(x, y)) : [])));
   if (hot.has(I(h.x, h.y))) {
-    const e = G.DIRS.find(([dx, dy]) => G.open(run, h.x + dx, h.y + dy) && !G.foeAt(run, h.x + dx, h.y + dy) && !hot.has(I(h.x + dx, h.y + dy)));
+    const e = G.DIRS.find(([dx, dy]) => G.open(run, h.x + dx, h.y + dy) && !G.barrelAt(run, h.x + dx, h.y + dy) && !G.foeAt(run, h.x + dx, h.y + dy) && !hot.has(I(h.x + dx, h.y + dy)));
     if (e) return { t: 'move', dx: e[0], dy: e[1], walk: true };
   }
   const has = id => run.bag.findIndex(s => s?.id === id), item = (id, at = {}) => ({ t: 'item', i: has(id), ...at }), near = foes.filter(f => G.visible(run, f.x, f.y));
@@ -54,10 +54,10 @@ export function decide(run) {
   const go = p => { const s = p && G.pathStep(run, p.x, p.y); return s && { t: 'move', dx: s[0], dy: s[1], walk: true }; };
   const d = G.distances(run, h), by = (a, b) => d[I(a.x, a.y)] - d[I(b.x, b.y)];
   const vis = foes.sort(by)[0]; if (vis) { const m = go(vis); if (m) return m; }
-  const loot = run.props.filter(p => p.kind !== 'stairs' && G.isSeen(run, p.x, p.y) && !(p.kind === 'item' && !G.hasRoom(run, p.id))).sort(by);
+  const loot = run.props.filter(p => !['stairs', 'barrel', 'spikes'].includes(p.kind) && G.isSeen(run, p.x, p.y) && !(p.kind === 'item' && !G.hasRoom(run, p.id))).sort(by);
   for (const l of loot) { const m = go(l); if (m) return m; }
   const edge = [];
-  for (let y = 0; y < G.H; y++) for (let x = 0; x < G.W; x++) if (G.open(run, x, y) && G.isSeen(run, x, y) && !(x === h.x && y === h.y) && G.DIRS.some(([dx, dy]) => !G.isSeen(run, x + dx, y + dy))) edge.push({ x, y });
+  for (let y = 0; y < G.H; y++) for (let x = 0; x < G.W; x++) if (G.open(run, x, y) && G.isSeen(run, x, y) && !G.barrelAt(run, x, y) && !G.spikesAt(run, x, y) && !(x === h.x && y === h.y) && G.DIRS.some(([dx, dy]) => !G.isSeen(run, x + dx, y + dy))) edge.push({ x, y });
   for (const e of edge.sort(by)) { const m = go(e); if (m) return m; }
   return go(run.props.find(p => p.kind === 'stairs')) || { t: 'wait' };
 }

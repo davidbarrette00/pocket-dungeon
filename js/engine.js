@@ -1,5 +1,5 @@
 // Pure rules: no DOM, no timers. A run is plain JSON, so it can be saved at any moment.
-import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, ITEMS, BAG, UTILITIES, COMPANIONS, STANCES, CLASSES, MARK, MODES, HERO_HP, sanctumCost } from './data.js';
+import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, ITEMS, BAG, UTILITIES, COMPANIONS, STANCES, CLASSES, TRAPS, TWISTS, MARK, MODES, HERO_HP, sanctumCost } from './data.js';
 
 export const W = 17, H = 21;
 export const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -158,8 +158,8 @@ export const flowMax = run => Math.max(FLOW.min, FLOW.full - boon(run, 'rhythm')
 export const surging = run => run.flow >= flowMax(run);
 
 // ---------- map ----------
-export function nextFloor(run) {
-  run.floor++;
+export function nextFloor(run, twist = null) {
+  run.floor++; run.twist = isBossFloor(run) ? null : twist;
   run.map = null; run.foes = []; run.props = [];
   isBossFloor(run) ? arena(run) : rooms(run);
   run.seen = '0'.repeat(W * H);
@@ -174,7 +174,10 @@ export const foeAt = (run, x, y) => run.foes.find(f => f.x === x && f.y === y);
 const propAt = (run, x, y) => run.props.find(p => p.x === x && p.y === y);
 const isHero = (run, x, y) => run.hero.x === x && run.hero.y === y;
 const isPet = (run, x, y) => !!run.pet && !run.pet.down && run.pet.x === x && run.pet.y === y;
-const free = (run, x, y) => open(run, x, y) && !foeAt(run, x, y) && !isHero(run, x, y) && !isPet(run, x, y);
+const kindAt = (run, x, y, kind) => run.props.find(p => p.kind === kind && p.x === x && p.y === y);
+export const barrelAt = (run, x, y) => kindAt(run, x, y, 'barrel');
+export const spikesAt = (run, x, y) => !!kindAt(run, x, y, 'spikes');
+const free = (run, x, y) => open(run, x, y) && !foeAt(run, x, y) && !isHero(run, x, y) && !isPet(run, x, y) && !barrelAt(run, x, y);
 
 function rooms(run) {
   const g = Array(W * H).fill('#');
@@ -218,21 +221,35 @@ function rooms(run) {
   const spot = r => pick(run, r.cells.filter(c => !propAt(run, c.x, c.y) && free(run, c.x, c.y)));
   const put = (r, kind, more) => { const c = spot(r); if (c) run.props.push({ kind, ...c, ...more }); };
   put(far[0], 'stairs');
-  const others = far.slice(1);
+  const others = far.slice(1), tw = run.twist;
   put(pick(run, others), 'chest');
-  if (run.floor === 1 || chance(run, 0.45)) put(pick(run, others), 'chest');
+  if (run.floor === 1 || tw === 'armory' || tw === 'dark' || chance(run, 0.45)) put(pick(run, others), 'chest');
   const lay = id => put(pick(run, others), 'item', { id, n: 1 });
   lay('bandage'); if (chance(run, 0.5)) lay('bandage');
-  if (chance(run, 0.3)) lay('potion');
+  if (tw === 'thorns' || chance(run, 0.3)) lay('potion');
   if (chance(run, 0.6)) lay(pick(run, UTILITIES));
-  if (chance(run, 0.4)) put(pick(run, others), 'shrine');
-  if (!run.pet ? run.floor === 1 || chance(run, 0.5) : chance(run, 0.15)) put(pick(run, others), 'cage', { k: pick(run, Object.keys(COMPANIONS).filter(k => k !== run.pet?.k)) });
-  const n = 5 + Math.min(4, Math.floor(run.floor / 3)) + ri(run, 0, 1);
+  if (tw === 'garden' || chance(run, 0.35)) put(pick(run, others), 'shrine');
+  if (tw === 'vault') for (let i = 0; i < 2; i++) put(pick(run, others), 'stone');
+  if (tw === 'kennel' ? true : !run.pet ? run.floor === 1 || chance(run, 0.5) : chance(run, 0.15)) put(pick(run, others), 'cage', { k: pick(run, Object.keys(COMPANIONS).filter(k => k !== run.pet?.k)) });
+  const n = 5 + Math.min(4, Math.floor(run.floor / 3)) + ri(run, 0, 1) + (tw === 'horde' ? 4 : tw === 'garden' ? -2 : 0);
   for (let i = 0; i < n; i++) {
     const c = spot(far[i % far.length]);
     if (c && cheb(c, run.hero) > 2) spawn(run, pick(run, biome(run).foes), c.x, c.y);
   }
-  if (run.foes.length && (run.floor === 2 || chance(run, 0.4))) makeElite(pick(run, run.foes));
+  if (run.foes.length && (run.floor === 2 || tw === 'armory' || tw === 'vault' || chance(run, 0.4))) makeElite(pick(run, run.foes));
+  if (tw === 'vault' && run.foes.some(f => !f.elite)) makeElite(pick(run, run.foes.filter(f => !f.elite)));
+  scatter(run, 'barrel', far, tw === 'powder' ? 7 : ri(run, 1, 2)); scatter(run, 'spikes', far, tw === 'thorns' ? 12 : run.floor > 1 ? ri(run, 0, 3) : 0);
+}
+// Lays barrels or spikes in rooms where they never wall anything off.
+function scatter(run, kind, list, n) {
+  for (let tries = 0; n > 0 && tries < 40; tries++) {
+    const r = pick(run, list), c = pick(run, r.cells);
+    if (propAt(run, c.x, c.y) || !free(run, c.x, c.y) || cheb(c, run.hero) < 2) continue;
+    const p = { kind, ...c }; run.props.push(p);
+    const d = distances(run, run.hero); let cut = false;
+    for (let y = 0; y < H && !cut; y++) for (let x = 0; x < W && !cut; x++) cut = d[I(x, y)] === 999 && open(run, x, y) && !barrelAt(run, x, y) && !spikesAt(run, x, y);
+    if (cut) run.props.pop(); else n--;
+  }
 }
 function arena(run) {
   const g = Array(W * H).fill('#');
@@ -242,6 +259,7 @@ function arena(run) {
   Object.assign(run.hero, { x: 8, y: 15 });
   const b = spawn(run, biome(run).boss, 8, 7);
   b.awake = true; b.cd = 2;
+  for (const [x, y] of shuffle(run, [[4, 8], [12, 8], [4, 12], [12, 12]]).slice(0, 2)) run.props.push({ kind: 'barrel', x, y });
 }
 function spawn(run, k, x, y, mul = 1) {
   const d = FOES[k], hp = Math.max(1, Math.round(d.hp * hpScale(run) * mul));
@@ -252,14 +270,14 @@ function spawn(run, k, x, y, mul = 1) {
 }
 function makeElite(f) { f.elite = true; f.hp = f.mhp = Math.round(f.mhp * 1.9); f.dmg *= 1.3; }
 
-export function distances(run, from) {
-  const d = new Int16Array(W * H).fill(999), q = [I(from.x, from.y)];
-  d[q[0]] = 0;
+export function distances(run, from, rough = false) {
+  const d = new Int16Array(W * H).fill(999), q = [I(from.x, from.y)], shut = new Set(run.props.filter(p => p.kind === 'barrel' || (p.kind === 'spikes' && !rough)).map(p => I(p.x, p.y)));
+  d[q[0]] = 0; // nobody walks into barrels or spikes by themselves
   for (let i = 0; i < q.length; i++) {
     const x = q[i] % W, y = (q[i] / W) | 0;
     for (const [dx, dy] of DIRS) {
       const n = I(x + dx, y + dy);
-      if (open(run, x + dx, y + dy) && d[n] === 999) { d[n] = d[q[i]] + 1; q.push(n); }
+      if (d[n] === 999 && open(run, x + dx, y + dy) && !shut.has(n)) { d[n] = d[q[i]] + 1; q.push(n); }
     }
   }
   return d;
@@ -272,7 +290,7 @@ export function sees(run, a, b) {
   }
   return true;
 }
-export const visible = (run, x, y) => cheb(run.hero, { x, y }) <= 5 && sees(run, run.hero, { x, y });
+export const visible = (run, x, y) => cheb(run.hero, { x, y }) <= (run.twist === 'dark' ? 3 : 5) && sees(run, run.hero, { x, y });
 export const isSeen = (run, x, y) => run.seen[I(x, y)] === '1';
 function look(run) {
   const s = run.seen.split('');
@@ -338,7 +356,7 @@ function leapAt(run, dx, dy) {
     const x = h.x + dx * i, y = h.y + dy * i, f = foeAt(run, x, y);
     if (f) {
       const at = { x: x - dx, y: y - dy };
-      if (i === 1 || !f.awake || !(f.mark >= MARK.max) || propAt(run, at.x, at.y)?.kind === 'stairs') return null;
+      if (i === 1 || !f.awake || !(f.mark >= MARK.max) || ['stairs', 'spikes'].includes(propAt(run, at.x, at.y)?.kind)) return null;
       return run.foes.some(o => o.wind?.cells.some(c => c[0] === at.x && c[1] === at.y)) ? null : at;
     }
     if (!free(run, x, y)) return null;
@@ -348,13 +366,67 @@ function leapAt(run, dx, dy) {
 // What a swipe in this direction does: a strike from here, or a leap followed by a strike.
 export function plan(run, dx, dy) {
   const at = leapAt(run, dx, dy), h = run.hero, { x, y } = h;
-  if (!at) return bestStrike(run, dx, dy);
+  if (!at) {
+    const kick = kickPlan(run, dx, dy); if (kick) return kick;
+    const hit = bestStrike(run, dx, dy), shot = barrelShot(run, dx, dy);
+    return shot && !(hit?.score >= shot.score) ? shot : hit;
+  }
   Object.assign(h, at); const hit = bestStrike(run, dx, dy); Object.assign(h, { x, y });
   return hit && { ...hit, leap: at };
 }
+// ---------- barrels and spikes ----------
+// A barrel blows up 3 by 3 tiles. It hurts foes, never the hero or the companion, and sets off other barrels.
+const nearBlast = (run, x, y) => { const cells = splash(run, x, y); return run.foes.filter(f => cells.some(c => c[0] === f.x && c[1] === f.y)); };
+const blastWorth = (run, foes) => foes.reduce((s, f) => s + Math.min(f.hp, TRAPS.barrel * hpScale(run)), 0);
+// Kicked, a barrel rolls until it meets something.
+export function kickPlan(run, dx, dy) {
+  const h = run.hero; let x = h.x + dx, y = h.y + dy;
+  if (!barrelAt(run, x, y)) return null;
+  for (;;) {
+    const nx = x + dx, ny = y + dy, foe = foeAt(run, nx, ny);
+    if (foe || barrelAt(run, nx, ny)) { x = nx; y = ny; break; }
+    if (!open(run, nx, ny) || isPet(run, nx, ny) || ['chest', 'shrine', 'cage'].includes(propAt(run, nx, ny)?.kind)) break;
+    x = nx; y = ny;
+  }
+  const foes = nearBlast(run, x, y).filter(f => isSeen(run, f.x, f.y));
+  return { kick: { x, y }, foes, score: blastWorth(run, foes) };
+}
+// A wand or javelin can set off a barrel that stands next to a foe.
+function barrelShot(run, dx, dy) {
+  let best = null;
+  for (const type of TYPES) {
+    const w = run.slots[type]; if (!w || !isRanged(w)) continue;
+    for (let i = 2; i <= shapeOf(w).reach + boon(run, 'eagle'); i++) {
+      const x = run.hero.x + dx * i, y = run.hero.y + dy * i;
+      if (!open(run, x, y) || foeAt(run, x, y)) break;
+      if (!barrelAt(run, x, y)) continue;
+      const foes = nearBlast(run, x, y).filter(f => f.awake), score = blastWorth(run, foes);
+      if (foes.length && !(best?.score >= score)) best = { type, foes, score, barrel: { x, y } };
+      break;
+    }
+  }
+  return best;
+}
+function boom(run, x, y, ev) {
+  run.props = run.props.filter(p => !(p.kind === 'barrel' && p.x === x && p.y === y));
+  const cells = splash(run, x, y), dmg = TRAPS.barrel * hpScale(run);
+  ev.push({ e: 'boom', x, y, cells });
+  for (const f of nearBlast(run, x, y)) if (f.hp > 0 && run.phase === 'play') hurt(run, f, Math.max(1, Math.round(dmg * (0.9 + rnd(run) * 0.2))), 'bomb', ev);
+  setOff(run, cells, ev);
+}
+function setOff(run, cells, ev) { for (const [x, y] of cells) if (run.phase === 'play' && barrelAt(run, x, y)) boom(run, x, y, ev); }
+function kick(run, dx, dy, to, ev) {
+  const x0 = run.hero.x + dx, y0 = run.hero.y + dy, b = barrelAt(run, x0, y0);
+  run.props = run.props.filter(p => p !== b);
+  ev.push({ e: 'kick', x0, y0, dx, dy, ...to }); boom(run, to.x, to.y, ev);
+}
+function pierce(run, f, ev) { // a foe lands on spikes
+  if (!spikesAt(run, f.x, f.y)) return;
+  ev.push({ e: 'spiked', x: f.x, y: f.y }); hurt(run, f, Math.max(1, Math.round(TRAPS.spikes * hpScale(run))), 'spikes', ev);
+}
 // Puts the right weapon in hand before the fight reaches the hero.
 export function ready(run) {
-  const here = DIRS.map(([dx, dy]) => plan(run, dx, dy)).filter(Boolean).sort((a, b) => b.score - a.score)[0];
+  const here = DIRS.map(([dx, dy]) => plan(run, dx, dy)).filter(p => p?.type).sort((a, b) => b.score - a.score)[0];
   if (here) { run.active = here.type; return; }
   const f = run.foes.filter(f => f.awake && visible(run, f.x, f.y)).sort((a, b) => manh(a, run.hero) - manh(b, run.hero))[0];
   if (f) run.active = TYPES.filter(t => run.slots[t]).sort((a, b) => worth(run, b, [f]) - worth(run, a, [f]))[0];
@@ -420,7 +492,11 @@ function push(run, f, ev, any = false) {
   const dx = Math.sign(f.x - run.hero.x), dy = Math.sign(f.y - run.hero.y);
   if (FOES[f.k].boss || (dx && dy && !any)) return;
   let slam = false; f.wind = null;
-  for (let i = 0; i < (f.elite ? 1 : MARK.push) && !slam; i++) if (!step(run, f, f.x + dx, f.y + dy)) slam = true;
+  for (let i = 0; i < (f.elite ? 1 : MARK.push) && !slam; i++) {
+    const x = f.x + dx, y = f.y + dy;
+    if (barrelAt(run, x, y)) { boom(run, x, y, ev); slam = true; } else if (!step(run, f, x, y)) slam = true; else pierce(run, f, ev);
+    if (f.hp <= 0 || run.phase !== 'play') return;
+  }
   if (slam) f.stun = Math.max(f.stun || 0, 1);
   ev.push({ e: 'push', id: f.id, x: f.x, y: f.y, slam });
 }
@@ -441,8 +517,10 @@ function kill(run, f, type, ev) {
   let gold = d.boss ? 30 + run.floor * 4 : f.small ? 1 : ri(run, 2, 4) + Math.floor(run.floor / 2);
   if (f.elite) gold += 10;
   if (w?.affixes.includes('gilded')) gold += 3;
+  if (run.twist === 'horde') gold *= 2;
   addGold(run, gold, ev, f);
   if (d.boss) {
+    run.props = run.props.filter(p => p.kind !== 'barrel');
     addStones(run, Math.round(d.stones * (1 + 0.5 * run.tier)), ev, f);
     for (const o of run.foes) ev.push({ e: 'die', k: o.k, x: o.x, y: o.y, id: o.id });
     run.foes = [];
@@ -497,6 +575,8 @@ function useSkill(run, ev) { // returns whether it took the turn
   const alive = () => foes.filter(f => f.hp > 0 && run.foes.includes(f));
   const pickFor = (f, types) => types.filter(t => run.slots[t]).sort((a, b) => power(run.slots[b]) * matchup(f, b) - power(run.slots[a]) * matchup(f, a))[0];
   if (id === 'slam') {
+    for (const [dx, dy] of DIRS) { const k = kickPlan(run, dx, dy); if (k && run.phase === 'play') kick(run, dx, dy, k.kick, ev); }
+    if (run.phase !== 'play') return true;
     run.block = 1 + boon(run, 'bulwark');
     for (const f of alive()) { blow(run, pickFor(f, TYPES), [f], 1.2, ev); if (run.phase !== 'play') return true; if (f.hp > 0) push(run, f, ev, true); }
   }
@@ -513,6 +593,7 @@ function useSkill(run, ev) { // returns whether it took the turn
       ev.push({ e: 'ring', type: t, x: h.x, y: h.y, r: novaReach(run) });
       for (const f of alive()) { blow(run, t, [f], 0.75 * (1 + 0.2 * boon(run, 'wide')), ev); if (run.phase !== 'play') return true; }
     }
+    for (const p of run.props.filter(p => p.kind === 'barrel' && cheb(p, h) <= novaReach(run) && visible(run, p.x, p.y))) if (run.phase === 'play' && barrelAt(run, p.x, p.y)) boom(run, p.x, p.y, ev);
   }
   if (id === 'vanish') { run.hidden = 4 + 2 * boon(run, 'shadow'); for (const f of run.foes) if (!f.wind) f.cd = Math.max(f.cd, 1); }
   if (id === 'howl') {
@@ -569,7 +650,7 @@ function petTurn(run, ev) {
   const h = run.hero, d = COMPANIONS[p.k], hot = new Set(run.foes.flatMap(f => (f.wind ? f.wind.cells.map(([x, y]) => I(x, y)) : [])));
   if (p.cd > 0) p.cd--;
   if (d.mend && run.turn % d.mend === 0 && h.hp < h.mhp) { const n = Math.min(h.mhp - h.hp, 1 + Math.ceil(petStats(run).lvl / 3)); h.hp += n; ev.push({ e: 'heal', n }); }
-  const around = () => shuffle(run, DIRS).map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy })).filter(c => free(run, c.x, c.y) && !hot.has(I(c.x, c.y)));
+  const around = () => shuffle(run, DIRS).map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy })).filter(c => free(run, c.x, c.y) && !spikesAt(run, c.x, c.y) && !hot.has(I(c.x, c.y)));
   if (run.stance === 'defend') {
     const near = run.foes.filter(f => f.awake && cheb(f, h) <= 7);
     if (near.length) { if (run.turn % 2 === 0) p.hp = Math.min(petStats(run).mhp, p.hp + Math.ceil(petStats(run).mhp * 0.03)); return petHide(run, p, near, hot); }
@@ -611,7 +692,7 @@ function hitHero(run, dmg, from, ev) {
 }
 const step = (run, f, x, y) => { if (free(run, x, y)) { f.x = x; f.y = y; return true; } return false; };
 function chase(run, f, dist) {
-  const opts = shuffle(run, DIRS).map(([dx, dy]) => ({ x: f.x + dx, y: f.y + dy })).filter(c => free(run, c.x, c.y)).sort((a, b) => dist[I(a.x, a.y)] - dist[I(b.x, b.y)]);
+  const opts = shuffle(run, DIRS).map(([dx, dy]) => ({ x: f.x + dx, y: f.y + dy })).filter(c => free(run, c.x, c.y) && (!spikesAt(run, c.x, c.y) || spikesAt(run, f.x, f.y))).sort((a, b) => dist[I(a.x, a.y)] - dist[I(b.x, b.y)]);
   if (opts[0] && dist[I(opts[0].x, opts[0].y)] <= dist[I(f.x, f.y)]) step(run, f, opts[0].x, opts[0].y);
 }
 function lineTo(run, f, len, throughAll) {
@@ -667,8 +748,9 @@ function foeTurn(run, f, dist, ev) {
     const hitIt = w.cells.some(([x, y]) => isHero(run, x, y));
     const p = livePet(run);
     if (p && w.cells.some(([x, y]) => p.x === x && p.y === y)) hitPet(run, f.dmg * w.mul * 0.6, f, ev);
-    if (w.dash) { let n = 0; while (n < w.cells.length && step(run, f, w.cells[n][0], w.cells[n][1])) n++; }
+    if (w.dash) { let n = 0; while (n < w.cells.length && f.hp > 0 && step(run, f, w.cells[n][0], w.cells[n][1])) { n++; pierce(run, f, ev); } }
     if (hitIt) hitHero(run, f.dmg * w.mul, f, ev);
+    setOff(run, w.cells, ev); // its own swing can light a barrel
     f.cd = Math.max(f.cd, d.boss ? 1 : 2); // a missed swing leaves an opening
     return;
   }
@@ -763,6 +845,7 @@ function useItem(run, i, x, y, ev) {
       if (id === 'acid') { f.acid = d.turns; f.acidD = Math.max(1, dmg); f.awake = true; }
       else hurt(run, f, Math.max(1, Math.round(dmg * (0.9 + rnd(run) * 0.2))), 'bomb', ev);
     }
+    if (id === 'bomb') setOff(run, cells, ev);
   }
   return true;
 }
@@ -785,6 +868,7 @@ function pickUp(run, ev) {
     run.queue.push({ kind: 'loot', weapon: makeWeapon(run, type, run.floor + (p.fine ? 1 : 0), run.luck + (p.fine ? 5 : 0), wand) });
   }
   if (p.kind === 'cage') { gone(); ev.push({ e: 'shrine' }); if (!run.met.includes(p.k)) run.met.push(p.k); run.lost = run.lost.filter(k => k !== p.k); run.queue.push({ kind: 'friend', k: p.k, x: p.x, y: p.y }); }
+  if (p.kind === 'stone') { gone(); addStones(run, 1, ev, p); }
   if (p.kind === 'shrine') { gone(); ev.push({ e: 'shrine' }); run.queue.push({ kind: 'level', shrine: true, opts: rollBoons(run, 2) }); }
   if (p.kind === 'stairs') { ev.push({ e: 'stairs' }); enterCamp(run, ev); }
 }
@@ -818,12 +902,15 @@ export function act(run, a) {
       strike(run, jump, ev); if (run.phase === 'play') pickUp(run, ev);
       return after();
     }
+    if (jump?.kick) { kick(run, a.dx, a.dy, jump.kick, ev); return after(); }
+    if (jump?.barrel) { run.active = jump.type; ev.push({ e: 'swing', type: jump.type, ...jump.barrel }); boom(run, jump.barrel.x, jump.barrel.y, ev); return after(); }
     const hit = bestStrike(run, a.dx, a.dy);
     if (hit && !(a.walk && open(run, h.x + a.dx, h.y + a.dy) && !foeAt(run, h.x + a.dx, h.y + a.dy))) { strike(run, hit, ev); return after(); }
     const x = h.x + a.dx, y = h.y + a.dy;
     if (isPet(run, x, y)) { run.pet.x = h.x; run.pet.y = h.y; h.x = x; h.y = y; } // trade places
     if (!isHero(run, x, y) && !free(run, x, y)) { ev.push({ e: 'bump', dx: a.dx, dy: a.dy }); return ev; }
     h.x = x; h.y = y; ev.push({ e: 'step' });
+    if (spikesAt(run, x, y)) { const n = Math.min(h.hp - 1, Math.max(1, Math.round(h.mhp * TRAPS.prick))); h.hp -= n; ev.push({ e: 'spiked', x, y }, { e: 'ouch', n }); } // painful, never deadly
     pickUp(run, ev);
     if (run.phase === 'play') { endTurn(run, ev); ready(run); }
   }
@@ -836,6 +923,7 @@ export function applyBoon(run, id) {
   const h = run.hero;
   if (id === 'vital') { h.mhp += 8; h.hp += 8; }
   if (id === 'scars') { h.mhp += 14; h.hp += 14; }
+  if (id === 'focus') run.charge = Math.min(run.charge, skillNeed(run));
   if (id === 'bond' && livePet(run)) run.pet.hp = petStats(run).mhp;
 }
 export function choose(run, i) { // answers the first item in the queue
@@ -854,6 +942,13 @@ export function choose(run, i) { // answers the first item in the queue
   run.queue.shift();
   if (run.phase === 'play') ready(run);
 }
+// Two ways down, unless a boss waits below. Without a companion, a kennel often is one of them.
+function rollPaths(run) {
+  if (isBossFloor({ floor: run.floor + 1 })) return null;
+  const ids = shuffle(run, Object.keys(TWISTS).filter(k => k !== run.twist && k !== 'kennel')).slice(0, 2);
+  if (!run.pet && chance(run, 0.5)) ids[1] = 'kennel';
+  return ids;
+}
 function enterCamp(run, ev) {
   const h = run.hero;
   if (run.floor % 2 === 0) addStones(run, 1, ev, h); // depth itself pays a little
@@ -861,7 +956,7 @@ function enterCamp(run, ev) {
   const empty = TYPES.filter(t => !run.slots[t]);
   const type = pick(run, empty.length ? empty : TYPES);
   const w = makeWeapon(run, type, run.floor + 1, run.luck + 2);
-  run.camp = { train: rollBoons(run, 2), trained: 0, offer: w, offerCost: 16 + run.floor * 4 + w.rar * 10, meals: 0, goods: [chance(run, 0.5) ? 'potion' : 'bandage', pick(run, UTILITIES)] };
+  run.camp = { train: rollBoons(run, 2), trained: 0, offer: w, offerCost: 16 + run.floor * 4 + w.rar * 10, meals: 0, goods: [chance(run, 0.5) ? 'potion' : 'bandage', pick(run, UTILITIES)], paths: rollPaths(run) };
   run.phase = 'camp';
 }
 export const trainCost = run => 16 + run.floor * 3 + run.camp.trained * 14;
@@ -876,7 +971,7 @@ export function campDo(run, what, arg) {
   if (what === 'buy') { if (!c.offer || !pay(c.offerCost)) return false; const old = run.slots[c.offer.type]; if (old) run.gold += salvage(old); run.slots[c.offer.type] = c.offer; c.offer = null; return true; }
   if (what === 'pet') { if (!run.pet || !pay(trainPetCost(run))) return false; run.pet.extra++; return true; }
   if (what === 'good') { const id = c.goods[arg]; if (!id || !hasRoom(run, id) || !pay(goodCost(run, id))) return false; stow(run, id, 1); c.goods[arg] = null; return true; }
-  if (what === 'leave') { run.camp = null; nextFloor(run); return true; }
+  if (what === 'leave') { const to = c.paths?.[+arg || 0]; run.camp = null; nextFloor(run, to); return true; }
   return false;
 }
 export function giveUp(run) { run.phase = 'dead'; run.killer = null; run.queue = []; }
@@ -884,11 +979,12 @@ export function giveUp(run) { run.phase = 'dead'; run.killer = null; run.queue =
 // First step of the shortest path to a tile, through known ground only.
 export function pathStep(run, x, y) {
   if (!open(run, x, y) || !isSeen(run, x, y)) return null;
-  const d = distances(run, { x, y }), h = run.hero;
+  const h = run.hero; let d = distances(run, { x, y });
+  if (d[I(h.x, h.y)] === 999) d = distances(run, { x, y }, true); // standing among spikes: no way out but through
   let best = null, bd = d[I(h.x, h.y)];
   for (const [dx, dy] of DIRS) {
     const v = d[I(h.x + dx, h.y + dy)];
-    if (v < bd && isSeen(run, h.x + dx, h.y + dy) && !foeAt(run, h.x + dx, h.y + dy)) { bd = v; best = [dx, dy]; }
+    if (v < bd && isSeen(run, h.x + dx, h.y + dy) && !foeAt(run, h.x + dx, h.y + dy) && !barrelAt(run, h.x + dx, h.y + dy)) { bd = v; best = [dx, dy]; }
   }
   return best;
 }

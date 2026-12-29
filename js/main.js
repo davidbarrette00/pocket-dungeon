@@ -1,4 +1,4 @@
-import { TYPES, TYPE, SHAPES, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, STANCES, CLASSES, MARK, MODES, sanctumCost } from './data.js';
+import { TYPES, TYPE, SHAPES, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, STANCES, CLASSES, TWISTS, MARK, MODES, sanctumCost } from './data.js';
 import * as G from './engine.js';
 import * as S from './sprites.js';
 import { createView, drawTitle, petSprite } from './view.js';
@@ -134,6 +134,8 @@ function help(then) {
     li(img(S.item('note')), 'Every strike builds <b>flow</b>, twice as fast on a weakness. When it is full, your next strike is a <b>Surge</b>: all your weapons hit at once.') +
     li(img(S.item(CLASSES[run?.cls || myHero()].skill.icon)), 'Each hero has a <b>skill</b>, the round button on the right. Strikes and kills charge it.') +
     li(img(petSprite('wolf')), 'Open a cage to free a <b>companion</b>. It fights by itself. Tap its picture to switch between <b>attack</b> and <b>defend</b>. If it dies, it is gone for good.') +
+    li(img(S.item('barrel')), 'Swipe into a <b>barrel</b> to kick it, or shoot it. It blows up where it stops and never hurts you.') +
+    li(img(S.item('spikes')), '<b>Spikes</b> hurt whoever is knocked onto them. Foes walk around them, and so should you.') +
     li('<span class="sq"></span>', '<b>Red tiles</b> are about to be hit. Step off, or freeze the attacker with Frost.') +
     li(img(S.item('bomb')), 'Your <b>bag</b> holds three kinds of item. Tap one to use it. Tap a thrown item twice, or pick a tile.') +
     li(img(S.item('gold')), '<b>Gold</b> buys weapon and attribute upgrades at camp, for this run.') +
@@ -168,12 +170,12 @@ function begin(id = myHero()) {
   });
 }
 function resume(quiet) { closeSheet(); setAim(null); G.ready(run); show('game'); view.setRun(run); hud(); if (!quiet) announce(); next(); }
-const announce = () => toast(G.isBossFloor(run) ? `<b>${FOES[G.biome(run).boss].name}</b>Boss floor` : `<b>${G.biome(run).name}</b>Floor ${run.floor}`);
+const announce = () => toast(G.isBossFloor(run) ? `<b>${FOES[G.biome(run).boss].name}</b>Boss floor` : `<b>${TWISTS[run.twist]?.name || G.biome(run).name}</b>Floor ${run.floor}`);
 
 const scale = (id, v) => { $(id).style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
 function hud() {
   const h = run.hero, ready = G.surging(run);
-  $('where').textContent = `Floor ${run.floor}`;
+  $('where').textContent = `Floor ${run.floor}${run.twist ? `, ${TWISTS[run.twist].name}` : ''}`;
   $('floors').innerHTML = Array.from({ length: FLOORS }, (_, i) => `<i class="${i + 1 < run.floor ? 'on' : i + 1 === run.floor ? 'now' : i % 3 === 2 ? 'b' : ''}"></i>`).join('');
   $('purse').innerHTML = coin(run.gold) + moon(profile.stones);
   $('hp').innerHTML = `${h.hp}<small> / ${h.mhp}</small>`; scale('hpbar', h.hp / h.mhp);
@@ -302,7 +304,8 @@ function camp() {
     ${c.train.length ? `<div class="sec"><h3>Train</h3><div class="tiles two">${c.train.map(train).join('')}</div></div>` : ''}
     <div class="sec"><h3>Trader</h3><div class="opts">${w ? opt('buy', wimg(w), G.weaponName(w), [`${G.shownPower(w)} power ${TYPE[w.type].name}`, run.slots[w.type] ? `yours has ${G.shownPower(run.slots[w.type])}` : 'fills an empty slot'].join(', ') + G.weaponTraits(w).map(t => '. ' + t).join(''), coin(c.offerCost), '', poor(c.offerCost)) : ''}
 </div><div class="tiles three">${meal}${c.goods.map(good).join('')}</div></div>
-    <button class="main stick" data-a="leave">Descend to floor ${run.floor + 1}</button>`,
+    ${c.paths ? `<div class="paths stick"><h3>Choose your path to floor ${run.floor + 1}</h3><div class="row even">${c.paths.map((k, i) => `<button class="main" data-a="leave" data-v="${i}">${img(S.item(TWISTS[k].icon))}<strong>${TWISTS[k].name}</strong><small>${TWISTS[k].desc}</small></button>`).join('')}</div></div>`
+      : `<button class="main stick" data-a="leave">${G.isBossFloor({ floor: run.floor + 1 }) ? `Face ${FOES[G.biome({ floor: run.floor + 1 }).boss].name.replace(/^The/, 'the')}` : `Descend to floor ${run.floor + 1}`}</button>`}`,
   (a, v) => {
     if (!G.campDo(run, a, v)) return;
     if (a === 'leave') { play('stairs'); save(); view.setRun(run); closeSheet(); hud(); announce(); return; }
@@ -373,8 +376,8 @@ stage.addEventListener('pointerup', e => {
   const c = view.tileAt(e.clientX, e.clientY), h = run.hero, dx = c.x - h.x, dy = c.y - h.y;
   if (aim) { const { i, id } = aim; setAim(null); hud(); if (G.canAim(run, id, c.x, c.y)) doAct({ t: 'item', i, ...c }); return; }
   if (!dx && !dy) return void doAct({ t: 'wait' });
-  const dir = [Math.sign(dx), Math.sign(dy)], foe = G.foeAt(run, c.x, c.y);
-  if ((!dx || !dy) && foe && G.plan(run, ...dir)?.foes.includes(foe)) return void doAct({ t: 'move', dx: dir[0], dy: dir[1] });
+  const dir = [Math.sign(dx), Math.sign(dy)], foe = G.foeAt(run, c.x, c.y), p = !dx || !dy ? G.plan(run, ...dir) : null;
+  if ((foe && p?.foes.includes(foe)) || (G.barrelAt(run, c.x, c.y) && (p?.kick ? Math.abs(dx + dy) === 1 : p?.barrel?.x === c.x && p.barrel.y === c.y))) return void doAct({ t: 'move', dx: dir[0], dy: dir[1] });
   walkTo(c.x, c.y);
 });
 stage.addEventListener('pointercancel', () => { touch = null; });

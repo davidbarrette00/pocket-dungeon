@@ -4,7 +4,8 @@ import * as G from './engine.js';
 import * as S from './sprites.js';
 import { play } from './audio.js';
 
-const TINT = { ...TYPE, bomb: { color: '#ffb27a', dark: '#b94a22' }, acid: { color: '#b9e34b', dark: '#5b8a3a' } };
+const TINT = { ...TYPE, bomb: { color: '#ffb27a', dark: '#b94a22' }, acid: { color: '#b9e34b', dark: '#5b8a3a' }, spikes: { color: '#f3e6d0', dark: '#9d97a3' } };
+const EMBER = '#ff9a4d';
 const GOLD = '#ffd95a';
 export const petSprite = k => S.creature(k === 'golem' ? 'mossgolem' : k);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -65,7 +66,7 @@ export function createView(cv) {
   // Events before the 'foes' marker are the player's doing; the rest follow a beat later.
   function events(ev) {
     now = performance.now();
-    let d = 0, volley = 0; const h = run.hero;
+    let d = 0, volley = 0, booms = 0; const h = run.hero;
     for (const e of ev) {
       const P = pos.get(e.id);
       if (e.e === 'foes') { d += 110; volley = 0; }
@@ -113,6 +114,16 @@ export function createView(cv) {
         d += 220; const c = TINT[e.id];
         tilesFx(e.cells, c.color, d, 380); burst(e.x, e.y, [c.color, c.dark, '#fff'], 34, d, 2); setTimeout(() => play(e.id), d);
         if (e.id === 'bomb') shake = 9;
+      } else if (e.e === 'kick') { // the barrel rolls off
+        hero.lx = e.dx * 0.35; hero.ly = e.dy * 0.35; if (e.dx) hero.lean = e.dx; play('kick');
+        const spr = S.item('barrel'), n = Math.abs(e.x - e.x0) + Math.abs(e.y - e.y0), t = 60 + n * 45;
+        add(0, t, k => { const X = (e.x0 + (e.x - e.x0) * k + 0.5) * T - cam.x, Y = (e.y0 + (e.y - e.y0) * k + 0.55) * T - cam.y; g.translate(X, Y); g.rotate(k * n * 2.2 * (e.dx || 1)); g.drawImage(spr, -T * 0.45, -T * 0.45, T * 0.9, T * 0.9); });
+        d += t;
+      } else if (e.e === 'boom') {
+        if (booms++) d += 110;
+        tilesFx(e.cells, EMBER, d, 360); burst(e.x, e.y, ['#ffdf4f', EMBER, '#b94a22', '#fff'], 38, d, 2.1); setTimeout(() => { play('bomb'); shake = calm ? 0 : 9; }, d);
+        for (let i = 0; i < 7; i++) add(d + 60 + i * 15, 560, k => { g.globalAlpha = (1 - k) * 0.45; g.fillStyle = i % 2 ? '#64405f' : '#3a2433'; g.beginPath(); g.arc((e.x + 0.5 + Math.cos(i * 2.4) * (0.3 + k * 0.9)) * T - cam.x, (e.y + 0.5 + Math.sin(i * 2.4) * (0.3 + k * 0.9) - k * 0.5) * T - cam.y, T * (0.22 + k * 0.3), 0, 7); g.fill(); });
+      } else if (e.e === 'spiked') { setTimeout(() => play('steel'), d + 60); burst(e.x, e.y, ['#f3e6d0', '#e5484d'], 10, d + 60, 0.8);
       } else if (e.e === 'smoke') {
         play('smoke');
         for (let i = 0; i < 14; i++) { const a = i * 2.4, r = Math.sqrt(i / 14) * e.r, x0 = h.x, y0 = h.y; add(i * 14, 620, k => { g.globalAlpha = (1 - k) * 0.6; g.fillStyle = i % 3 ? '#c9b59f' : '#f3e6d0'; const z = T * (0.35 + k * 0.5); g.beginPath(); g.arc((x0 + 0.5 + Math.cos(a) * r * (0.4 + k * 0.6)) * T - cam.x, (y0 + 0.5 + Math.sin(a) * r * (0.4 + k * 0.6)) * T - cam.y, z, 0, 7); g.fill(); }); }
@@ -235,7 +246,13 @@ export function createView(cv) {
     const arm = now < held.till && run.slots[held.type] ? held.type : run.active, c = TYPE[arm], reach = new Map(); // the weapon just used stays in hand for a moment
     if (!aim) for (const [dx, dy] of G.DIRS) {
       const hit = G.plan(run, dx, dy); if (!hit) continue;
-      for (const f of hit.foes) reach.set(f, TYPE[hit.type].color);
+      const blast = hit.barrel || hit.kick; // a barrel that would go off, and what it would catch
+      if (blast && hit.foes.length) {
+        g.fillStyle = `rgba(255,154,77,${0.24 + beat * 0.06})`; for (const [x, y] of G.splash(run, blast.x, blast.y)) if (G.isSeen(run, x, y)) g.fillRect(x * T - cam.x + px, y * T - cam.y + px, T - 2 * px, T - 2 * px);
+        if (hit.barrel) reach.set(hit.barrel, EMBER);
+      }
+      if (hit.kick) { const n = Math.abs(blast.x - h.x) + Math.abs(blast.y - h.y); g.fillStyle = EMBER; for (let i = 0; i < n * 3; i++) { const k = i + 1.5 + (calm ? 0 : (now / 260) % 1), x = h.x + (dx * k) / 3, y = h.y + (dy * k) / 3; if (k < n * 3 && G.isSeen(run, Math.round(x), Math.round(y))) g.fillRect(snapPx((x + 0.5) * T - cam.x) - px, snapPx((y + 0.62) * T - cam.y) - px, 2 * px, 2 * px); } }
+      for (const f of hit.foes) reach.set(f, blast ? EMBER : TYPE[hit.type].color);
       if (hit.leap) { // the way in: dots to the tile the hero would land on
         const n = Math.abs(hit.leap.x - h.x) + Math.abs(hit.leap.y - h.y); g.fillStyle = GOLD;
         for (let i = 0; i < n * 3; i++) { const k = i + 1.5 + (calm ? 0 : (now / 260) % 1), q = 2 * px; if (k < n * 3 + 1) g.fillRect(snapPx((h.x + 0.5 + (dx * k) / 3) * T - cam.x) - px, snapPx((h.y + 0.62 + (dy * k) / 3) * T - cam.y) - px, q, q); }
@@ -246,7 +263,8 @@ export function createView(cv) {
       if (!G.isSeen(run, p.x, p.y)) continue;
       const X = p.x * T - cam.x, Y = p.y * T - cam.y;
       if (p.kind === 'stairs') { g.fillStyle = '#120a11'; g.fillRect(X + px, Y + px, 14 * px, 14 * px); for (let i = 0; i < 4; i++) { g.fillStyle = [b.edge, b.wall, b.top, b.deep][i]; g.fillRect(X + (2 + i) * px, Y + (2 + i * 3) * px, (12 - i * 2) * px, 2 * px); } }
-      else { shadow(p.x, p.y, 0.8); if (p.kind === 'cage') sprite(petSprite(p.k), p.x, p.y, 0.66, -3); sprite(S.item(p.id || p.kind), p.x, p.y, p.kind === 'item' ? 0.86 : p.kind === 'cage' ? 1.12 : 1, p.kind === 'item' ? Math.round(beat) - 1 : -1); }
+      else if (p.kind === 'spikes') sprite(S.item('spikes'), p.x, p.y, 1.08, 1);
+      else { shadow(p.x, p.y, p.kind === 'barrel' ? 1 : 0.8); if (p.kind === 'cage') sprite(petSprite(p.k), p.x, p.y, 0.66, -3); sprite(S.item(p.id || p.kind), p.x, p.y, p.kind === 'item' ? 0.86 : p.kind === 'cage' || p.kind === 'barrel' ? 1.12 : 1, p.kind === 'item' ? Math.round(beat) - 1 : -1); }
     }
     const order = [...run.foes].sort((a, z) => a.y - z.y);
     const drawHero = () => {
@@ -312,7 +330,7 @@ export function createView(cv) {
       for (let y = h.y - 5; y <= h.y + 5; y++) for (let x = h.x - 5; x <= h.x + 5; x++) if (G.canAim(run, aim.id, x, y)) { g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x * T - cam.x + px, y * T - cam.y + px, T - 2 * px, T - 2 * px); }
       if (aim.at) for (const [x, y] of aim.id === 'blink' ? [[aim.at.x, aim.at.y]] : G.splash(run, aim.at.x, aim.at.y)) { g.fillStyle = (TINT[aim.id]?.color || '#d79ac9') + (beat > 0 ? 'a0' : '80'); g.fillRect(x * T - cam.x + px, y * T - cam.y + px, T - 2 * px, T - 2 * px); }
     }
-    const lx = (hero.x + 0.5) * T - cam.x, ly = (hero.y + 0.5) * T - cam.y, light = g.createRadialGradient(lx, ly, T * 2.6, lx, ly, T * 7);
+    const lx = (hero.x + 0.5) * T - cam.x, ly = (hero.y + 0.5) * T - cam.y, light = g.createRadialGradient(lx, ly, T * (run.twist === 'dark' ? 1.6 : 2.6), lx, ly, T * (run.twist === 'dark' ? 4 : 7));
     light.addColorStop(0, b.deep + '00'); light.addColorStop(1, b.deep + 'd0'); g.fillStyle = light; g.fillRect(0, 0, vw, vh);
     const hk = (now - hurtAt) / 320, low = h.hp > 0 && h.hp < h.mhp * 0.3;
     if ((hk > 0 && hk < 1) || low) {

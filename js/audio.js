@@ -20,6 +20,7 @@ const S = {
   full: () => [660, 990].forEach((f, i) => tone(f, f * 1.02, 0.16, 'triangle', 0.07, i * 0.07)),
   surge: () => { [262, 392, 523, 784].forEach((f, i) => tone(f, f * 1.5, 0.22, 'sawtooth', 0.035, i * 0.05)); tone(90, 35, 0.4, 'triangle', 0.14); },
   bomb: () => { tone(200, 30, 0.45, 'sawtooth', 0.11); tone(70, 25, 0.5, 'triangle', 0.18); },
+  kick: () => { tone(150, 70, 0.12, 'square', 0.08); [110, 95, 82].forEach((f, i) => tone(f, f * 0.8, 0.07, 'triangle', 0.12, 0.06 + i * 0.06)); },
   acid: () => { tone(500, 1400, 0.25, 'sawtooth', 0.025); tone(900, 200, 0.35, 'triangle', 0.05, 0.05); },
   smoke: () => tone(320, 90, 0.4, 'triangle', 0.09),
   blink: () => { tone(400, 1800, 0.16, 'triangle', 0.08); tone(1800, 600, 0.14, 'triangle', 0.05, 0.1); },

@@ -128,10 +128,24 @@ export const STANCES = {
   defend: { name: 'Defend', desc: 'Stays clear of foes, takes half damage and slowly recovers', hurt: 0.5 },
 };
 
+// Things on the floor to fight with. barrel damage grows with depth like a bomb; spikes cost the hero a share of their health
+export const TRAPS = { barrel: 14, spikes: 10, prick: 0.1 };
+// What the next floor can hold. Two are offered at camp, except before a boss.
+export const TWISTS = {
+  armory: { name: 'Armory', icon: 'chest', desc: 'Two chests, one elite guard' },
+  horde: { name: 'War camp', icon: 'gold', desc: 'More foes, double gold' },
+  powder: { name: 'Powder store', icon: 'barrel', desc: 'Barrels to kick into foes' },
+  thorns: { name: 'Spike halls', icon: 'spikes', desc: 'Spikes all over, and a potion' },
+  garden: { name: 'Old garden', icon: 'shrine', desc: 'A shrine and fewer foes' },
+  vault: { name: 'Moon vault', icon: 'stone', desc: 'Two moonstones, two elites' },
+  kennel: { name: 'Kennels', icon: 'cage', desc: 'A companion to free' },
+  dark: { name: 'Pitch dark', icon: 'eye', desc: 'Short sight, two chests' },
+};
+
 // Heroes. hp is added to HERO_HP, start is the weapon shape per slot, need: strikes and kills to charge the skill
 export const CLASSES = {
   warrior: { name: 'Warrior', sprite: 'hero', color: '#ff8a7a', hp: 0, guard: 2, start: { steel: 'sword' }, perk: '+2 guard, so every hit hurts less',
-    skill: { id: 'slam', name: 'Slam', icon: 'shield', need: 15, desc: 'Hit everyone beside you, throw them back, and block all damage until your next turn' } },
+    skill: { id: 'slam', name: 'Slam', icon: 'shield', need: 17, desc: 'Hit everyone beside you, throw them back, and block all damage until your next turn' } },
   ranger: { name: 'Ranger', sprite: 'ranger', color: '#b6e06a', hp: 0, start: { steel: 'dagger', storm: 'spear' }, perk: 'Your first shot at an unhurt foe marks it twice',
     skill: { id: 'volley', name: 'Volley', icon: 'arrows', need: 11, desc: 'Shoot every foe in sight, marking each one' } },
   mage: { name: 'Mage', sprite: 'mage', color: '#86d0ff', hp: -5, start: { steel: 'dagger', fire: 'wand', frost: 'wand' }, perk: '+25% Fire, Frost and Storm damage',
@@ -140,8 +154,8 @@ export const CLASSES = {
     skill: { id: 'vanish', name: 'Vanish', icon: 'mask', need: 14, desc: 'Foes lose sight of you for 3 turns. Your first strike from hiding deals triple damage' } },
   tamer: { name: 'Beastmaster', sprite: 'tamer', color: '#e8d2ae', hp: 0, kin: 0.3, start: { steel: 'spear' }, perk: 'Starts with a companion. Companions have 30% more health and damage', unlock: { stat: 'rescued', n: 2, text: 'Rescue 2 companions' },
     skill: { id: 'howl', name: 'Howl', icon: 'paw', need: 12, desc: 'Your companion regains half its health and acts twice for 4 turns. Foes nearby lose a turn' } },
-  berserker: { name: 'Berserker', sprite: 'berserker', color: '#ff9a4d', hp: -4, start: { steel: 'axe' }, rage: 0.4, perk: 'Up to +40% damage as your health drops', unlock: { stat: 'best', n: 7, text: 'Reach floor 7' },
-    skill: { id: 'rampage', name: 'Rampage', icon: 'rage', need: 18, desc: 'Your next 3 strikes take no time at all, so foes cannot answer' } },
+  berserker: { name: 'Berserker', sprite: 'berserker', color: '#ff9a4d', hp: -6, start: { steel: 'axe' }, rage: 0.4, perk: 'Up to +40% damage as your health drops', unlock: { stat: 'best', n: 7, text: 'Reach floor 7' },
+    skill: { id: 'rampage', name: 'Rampage', icon: 'rage', need: 20, desc: 'Your next 3 strikes take no time at all, so foes cannot answer' } },
 };
 
 // Attribute upgrades found during a run

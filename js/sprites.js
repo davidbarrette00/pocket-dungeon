@@ -56,6 +56,8 @@ const ITEM = {
   stone: `............|.....mm.....|....mmmm....|...mWmmMm...|..mWmmmMMm..|..mmmmmMMm..|..mmmmmMMm..|...mmmMMm...|....mmMm....|.....MM.....|............|............`,
   gold: `............|............|....yyyy....|...yyyyyy...|..yyYYyyyy..|..yYyyyyyy..|..yYyyyyYy..|..yyyyyYYy..|...yyyYYy...|....YYYY....|............|............`,
   chest: `............|............|..nnnnnnnn..|.nnnnnnnnnn.|.nNNNNNNNNn.|.yyyyyyyyyy.|.NNNNyyNNNN.|.nnnnykynnn.|.nnnnyynnnn.|.nnnnnnnnnn.|.NNNNNNNNNN.|............`,
+  barrel: `...nnnnnn...|..nNNNNNNn..|..gggggggg..|.nnnnnnnnnn.|.nnnrrrrnnN.|.nnrryorrnN.|.nnrryyrrnN.|.nnnrrrrnnN.|.nnnnnnnnNN.|..gggggggG..|..nnnnnnNN..|...NNNNNN...`,
+  spikes: `............|..w......w..|..w......w..|.wwg....wwg.|.wwG.w..wwG.|.wgG.w..wgG.|....wwg.....|..w.wwG..w..|..w.wgG..w..|.wwg....wwg.|.wwG....wwG.|.wgG....wgG.`,
   shrine: `.....mm.....|....mWWm....|....mWWm....|.....mm.....|..gggggggg..|...gGGGGg...|....gGGg....|....gGGg....|....gGGg....|...gGGGGg...|..gggggggg..|..GGGGGGGG..`,
 };
 // attribute and upgrade icons, 11x11
