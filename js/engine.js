@@ -1,5 +1,5 @@
 // Pure rules: no DOM, no timers. A run is plain JSON, so it can be saved at any moment.
-import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, ITEMS, BAG, UTILITIES, COMPANIONS, sanctumCost } from './data.js';
+import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, ITEMS, BAG, UTILITIES, COMPANIONS, MODES, HERO_HP, sanctumCost } from './data.js';
 
 export const W = 17, H = 21;
 export const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -33,11 +33,17 @@ export function buyUpgrade(p, id) {
   p.up[id] = l + 1;
   return true;
 }
-// Moves a finished run's rewards into the profile, once.
+// Moonstones can be spent as soon as they are found; run.paid is how many this run has handed over.
+export function bankStones(p, run) {
+  if (run.banked) return;
+  p.stones += run.stones - (run.paid || 0);
+  run.paid = run.stones;
+}
+// Closes the books on a finished run, once.
 export function bank(p, run) {
   if (run.banked) return;
+  bankStones(p, run);
   run.banked = true;
-  p.stones += run.stones;
   p.runs++;
   p.kills += run.kills;
   p.best = Math.max(p.best, run.floor);
@@ -85,13 +91,14 @@ export function upgradeRun(run) {
     if (run.camp) run.camp.goods = [];
   }
   if (run.pet === undefined) { run.pet = null; run.met = []; run.base.kin = 0; }
+  if (!run.mode) { run.mode = 'normal'; run.hero.mhp += 10; run.hero.hp += 10; } // heroes got sturdier
   return run;
 }
 export function newRun(profile, seed = (Math.random() * 2 ** 31) | 0, tier = 0, friend = null) {
   const u = id => upLevel(profile, id);
-  const hp = 30 + 5 * u('vigor');
+  const hp = HERO_HP + 5 * u('vigor');
   const run = {
-    v: 1, seed, rng: seed, tier, floor: 0, turn: 0, phase: 'play', nid: 1,
+    v: 1, seed, rng: seed, tier, mode: 'normal', floor: 0, turn: 0, phase: 'play', nid: 1,
     gold: 15 * u('purse'), stones: 0, kills: 0, luck: u('fortune'), choices: 3 + u('insight'), phoenix: u('phoenix'),
     base: { might: 0.06 * u('wrath'), steel: 0.08 * u('steel'), fire: 0.08 * u('fire'), frost: 0.08 * u('frost'), storm: 0.08 * u('storm'), kin: 0.1 * u('kin') },
     hero: { x: 0, y: 0, hp, mhp: hp, lvl: 1, xp: 0, guard: u('ward') },
@@ -103,12 +110,27 @@ export function newRun(profile, seed = (Math.random() * 2 ** 31) | 0, tier = 0, 
   nextFloor(run);
   return run;
 }
+// Applies one upgrade bought while a run is under way.
+export function grant(run, id) {
+  const h = run.hero;
+  if (id === 'vigor') { h.mhp += 5; h.hp += 5; }
+  if (id === 'ward') h.guard++;
+  if (id === 'wrath') run.base.might += 0.06;
+  if (id === 'kin') run.base.kin += 0.1;
+  if (TYPE[id]) run.base[id] += 0.08;
+  if (id === 'purse') run.gold += 15;
+  if (id === 'fortune') run.luck++;
+  if (id === 'insight') run.choices++;
+  if (id === 'phoenix') run.phoenix++;
+  if (id === 'flask') stow(run, 'potion', 1);
+  if (id === 'arsenal') { const t = shuffle(run, TYPES.filter(t => !run.slots[t]))[0]; if (t) run.slots[t] = makeWeapon(run, t, run.floor, 0); }
+}
 export const biome = run => BIOMES[Math.floor((run.floor - 1) / 3)];
 export const isBossFloor = run => run.floor % 3 === 0;
 export const xpNeed = lvl => 9 + lvl * 7;
 const boon = (run, id) => run.boons[id] || 0;
-const hpScale = run => (1 + 0.75 * (run.floor - 1)) * (1 + 0.3 * run.tier);
-const dmgScale = run => (1 + 0.55 * (run.floor - 1)) * (1 + 0.22 * run.tier);
+const hpScale = run => (1 + 0.65 * (run.floor - 1)) * (1 + 0.3 * run.tier);
+const dmgScale = run => (1 + 0.48 * (run.floor - 1)) * (1 + 0.22 * run.tier);
 
 export function stats(run) {
   const b = id => boon(run, id);
@@ -406,7 +428,7 @@ function call(run) { // brings the companion to the hero's side in full health
 }
 function hitPet(run, dmg, from, ev) {
   const p = livePet(run); if (!p) return;
-  const n = Math.max(1, Math.round(dmg * (0.9 + rnd(run) * 0.2)));
+  const n = Math.max(1, Math.round(dmg * MODES[run.mode || 'normal'].hurt * (0.9 + rnd(run) * 0.2)));
   p.hp -= n; ev.push({ e: 'petouch', n, x: p.x, y: p.y, id: from.id });
   if (p.hp <= 0) { ev.push({ e: 'petdown', k: p.k, x: p.x, y: p.y }); Object.assign(p, { hp: 0, down: true, x: -9, y: -9 }); }
 }
@@ -453,7 +475,7 @@ function hitHero(run, dmg, from, ev) {
   const h = run.hero, st = stats(run);
   if (h.hp <= 0) return;
   if (chance(run, st.dodge)) { ev.push({ e: 'dodge' }); return; }
-  const d = Math.max(1, Math.round(dmg * (0.9 + rnd(run) * 0.2) * (14 / (14 + st.guard))));
+  const d = Math.max(1, Math.round(dmg * MODES[run.mode || 'normal'].hurt * (0.9 + rnd(run) * 0.2) * (14 / (14 + st.guard))));
   h.hp -= d;
   ev.push({ e: 'ouch', n: d, x: from.x, y: from.y, id: from.id });
   if (h.hp <= 0) {

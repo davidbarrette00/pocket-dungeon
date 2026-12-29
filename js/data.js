@@ -61,6 +61,14 @@ export const BIOMES = [
 ];
 export const FLOORS = BIOMES.length * 3;
 
+// How hard every hit on the hero lands. Can be changed at any moment, even during a run
+export const MODES = {
+  easy: { name: 'Easy', desc: 'Foes hit 35% softer.', hurt: 0.65 },
+  normal: { name: 'Normal', desc: 'The dungeon as intended.', hurt: 1 },
+  hard: { name: 'Hard', desc: 'Foes hit 35% harder.', hurt: 1.35 },
+};
+export const HERO_HP = 40;
+
 // hp and dmg are floor-1 values and scale with depth
 export const FOES = {
   rat: { name: 'Cellar Rat', hp: 9, dmg: 2.2, xp: 2, weak: 'fire', res: null, ai: 'walk' },
@@ -125,11 +133,11 @@ export const BOONS = {
   storm: { name: 'Storm Adept', desc: '+25% Storm damage', type: 'storm' },
 };
 
-// Permanent upgrades bought with moonstones
+// Permanent upgrades bought with moonstones. They count at once, also in a run that is under way
 export const SANCTUM = [
-  { id: 'vigor', name: 'Vigor', desc: '+5 starting health', max: 8, base: 2, step: 1 },
+  { id: 'vigor', name: 'Vigor', desc: '+5 max health', max: 8, base: 2, step: 1 },
   { id: 'wrath', name: 'Wrath', desc: '+6% damage', max: 8, base: 3, step: 2 },
-  { id: 'ward', name: 'Ward', desc: '+1 starting guard', max: 5, base: 3, step: 2 },
+  { id: 'ward', name: 'Ward', desc: '+1 guard, so every hit hurts less', max: 5, base: 3, step: 2 },
   { id: 'arsenal', name: 'Arsenal', desc: 'Start with one more weapon slot filled', max: 3, base: 5, step: 5 },
   { id: 'steel', name: 'Steel Rite', desc: '+8% Steel damage', max: 5, base: 2, step: 1, type: 'steel' },
   { id: 'fire', name: 'Fire Rite', desc: '+8% Fire damage', max: 5, base: 2, step: 1, type: 'fire' },

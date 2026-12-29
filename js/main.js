@@ -1,4 +1,4 @@
-import { TYPES, TYPE, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, sanctumCost } from './data.js';
+import { TYPES, TYPE, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, MODES, sanctumCost } from './data.js';
 import * as G from './engine.js';
 import * as S from './sprites.js';
 import { createView, drawTitle, petSprite } from './view.js';
@@ -7,16 +7,17 @@ import { play, unlock, setSound } from './audio.js';
 const $ = id => document.getElementById(id);
 const KEY = 'pocket-dungeon-v1';
 const hot = window.claude?.hot; // only present when previewed as a Claude artifact
-let profile = G.newProfile(), run = null, sound = true, seenHelp = false;
+let profile = G.newProfile(), run = null, sound = true, seenHelp = false, mode = 'normal';
 
 // ---------- saving ----------
-const pack = () => ({ profile, run, sound, seenHelp });
+const pack = () => ({ profile, run, sound, seenHelp, mode });
 function load() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(KEY)); } catch { /* private mode or damaged save */ }
   d ||= hot?.data;
   if (d?.profile?.v === 1) profile = { ...profile, ...d.profile };
   if (d?.run?.v === 1) run = G.upgradeRun(d.run);
+  if (MODES[d?.mode]) mode = d.mode;
   sound = d?.sound ?? true; seenHelp = !!d?.seenHelp; setSound(sound);
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch { /* play on without saving */ } }
@@ -34,7 +35,7 @@ const icon = id => (TYPE[id] ? glyph(id, 'ic') : typeof ICONS[id] === 'function'
 const view = createView($('board'));
 
 function show(id) {
-  for (const s of ['title', 'sanctum', 'game']) $(s).hidden = s !== id;
+  for (const s of ['title', 'sanctum', 'options', 'game']) $(s).hidden = s !== id;
   if (id === 'title') drawTitle($('poster'));
   if (id === 'game') view.resize();
 }
@@ -49,39 +50,61 @@ $('sheet').addEventListener('click', e => { const b = e.target.closest('[data-a]
 let toastT;
 function toast(t) { $('toast').innerHTML = t; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 1900); }
 
-// ---------- title and sanctum ----------
+// ---------- main menu, upgrades, options ----------
 let tierPick = 0;
+const playing = () => run && run.phase !== 'dead' && run.phase !== 'won';
+const canAfford = () => SANCTUM.filter(u => G.upLevel(profile, u.id) < u.max && sanctumCost(u, G.upLevel(profile, u.id)) <= profile.stones).length;
 function title() {
   stopWalk(); closeSheet(); show('title');
   tierPick = Math.min(tierPick, profile.tier);
-  const live = run && run.phase !== 'dead' && run.phase !== 'won';
+  const live = playing(), n = canAfford();
   $('menu').innerHTML =
-    (live ? `<button class="main" data-a="go">Continue on floor ${run.floor}</button>` : `<button class="main" data-a="new">Enter the dungeon</button>`) +
-    (profile.tier && !live ? `<button class="quiet wide" data-a="tier">Depth ${tierPick + 1} of ${profile.tier + 1}${tierPick ? ': tougher foes, more moonstones' : ''}</button>` : '') +
-    `<button class="quiet" data-a="sanctum">Sanctum ${moon(profile.stones)}</button><button class="quiet" data-a="help">How to play</button>`;
+    (live ? `<button class="main" data-a="go">Continue on floor ${run.floor}</button>` : '<button class="main" data-a="new">Start a run</button>') +
+    (profile.tier && !live ? `<button class="wide" data-a="tier"><span>Depth ${tierPick + 1} of ${profile.tier + 1}</span><small>${tierPick ? 'Tougher foes, more moonstones' : 'Tap to change'}</small></button>` : '') +
+    `<button class="wide" data-a="sanctum"><span>Upgrades${n ? '<i class="new"></i>' : ''}</span>${moon(profile.stones)}</button>` +
+    (live ? '<button data-a="fresh">New run</button>' : '<button data-a="help">How to play</button>') + '<button data-a="options">Options</button>';
 }
 $('menu').addEventListener('click', e => {
   const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
   play('tap');
-  if (a === 'new') begin(); if (a === 'go') resume(); if (a === 'sanctum') sanctum(); if (a === 'help') help(title);
+  if (a === 'new') begin(); if (a === 'go') resume(); if (a === 'sanctum') sanctum(title); if (a === 'options') options(title); if (a === 'help') help(title);
   if (a === 'tier') { tierPick = (tierPick + 1) % (profile.tier + 1); title(); }
+  if (a === 'fresh') sheet(`<div class="ttl"><h2>Start over?</h2><p>This ends your run on floor ${run.floor}. You keep your moonstones and upgrades.</p></div><div class="row even"><button data-a="no">Cancel</button><button class="main" data-a="yes">New run</button></div>`,
+    c => { if (c === 'no') return closeSheet(); G.giveUp(run); G.bank(profile, run); run = null; begin(); });
 });
 const GROUPS = [['Damage', ['wrath', 'steel', 'fire', 'frost', 'storm']], ['Survival', ['vigor', 'ward', 'flask', 'phoenix']], ['Companions', ['whistle', 'kin']], ['Fortune', ['purse', 'fortune', 'arsenal', 'insight']]];
-function sanctum() {
-  closeSheet(); show('sanctum');
-  const top = document.querySelector('#sanctum .list')?.scrollTop || 0;
+let leave = title; // where the Upgrades and Options screens go back to
+function sanctum(from = leave) {
+  leave = from; closeSheet();
+  const top = $('sanctum').hidden ? 0 : document.querySelector('#sanctum .list')?.scrollTop || 0;
+  show('sanctum');
   const row = id => {
     const u = SANCTUM.find(s => s.id === id), l = G.upLevel(profile, id), full = l >= u.max, c = sanctumCost(u, l), no = full || c > profile.stones;
-    return `<button data-u="${id}" ${no ? 'disabled class="off"' : ''}>${icon(id)}<span class="tx"><strong>${u.name}</strong><small>${u.desc}</small><span class="dots">${Array.from({ length: u.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span></span>${full ? '<small>Full</small>' : moon(c)}</button>`;
+    return `<button data-u="${id}" ${no ? 'disabled class="off"' : ''}>${icon(id)}<span class="tx"><strong>${u.name}</strong><small>${u.desc}</small><span class="dots">${Array.from({ length: u.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span></span>${full ? '<small>Full</small>' : `<span class="price">${moon(c)}</span>`}</button>`;
   };
-  $('sanctum').innerHTML = `<header><h2>Sanctum</h2>${moon(profile.stones)}</header><div class="list"><p style="padding:0 4px;color:var(--dim)">Upgrades here last for every future run.</p>` +
-    GROUPS.map(([name, ids]) => `<h3>${name}</h3><div class="group">${ids.map(row).join('')}</div>`).join('') + `</div><div class="foot"><button class="main" data-back>Done</button></div>`;
+  $('sanctum').innerHTML = `<header><h2>Upgrades</h2>${moon(profile.stones)}</header><div class="list"><p>Upgrades last forever. ${profile.stones ? 'Tap one to buy it.' : 'Find moonstones by beating elites and bosses, and by going deeper.'}</p>` +
+    GROUPS.map(([name, ids]) => `<h3>${name}</h3><div class="group">${ids.map(row).join('')}</div>`).join('') + `</div><div class="foot"><button class="main" data-back>${leave === title ? 'Main menu' : 'Back to the run'}</button></div>`;
   document.querySelector('#sanctum .list').scrollTop = top;
 }
 $('sanctum').addEventListener('click', e => {
-  if (e.target.closest('[data-back]')) { play('tap'); return title(); }
+  if (e.target.closest('[data-back]')) { play('tap'); return leave(); }
   const u = e.target.closest('[data-u]')?.dataset.u;
-  if (u && G.buyUpgrade(profile, u)) { play('stone'); save(); sanctum(); }
+  if (u && G.buyUpgrade(profile, u)) { if (playing()) G.grant(run, u); play('stone'); save(); sanctum(); }
+});
+function options(from = leave) {
+  leave = from; closeSheet(); show('options');
+  $('options').innerHTML = `<header><h2>Options</h2></header><div class="list"><h3>Difficulty</h3><div class="seg" role="radiogroup" aria-label="Difficulty">${Object.entries(MODES).map(([id, m]) => `<button role="radio" aria-checked="${mode === id}" data-m="${id}">${m.name}</button>`).join('')}</div>
+      <p>${MODES[mode].desc} You can change this at any time, even during a run.</p>
+      <h3>Game</h3><div class="group"><button data-o="snd" role="switch" aria-checked="${sound}"><strong>Sound</strong><i class="sw"></i></button><button data-o="help"><strong>How to play</strong></button></div></div>
+    <div class="foot"><button class="main" data-back>${leave === title ? 'Main menu' : 'Back to the run'}</button></div>`;
+}
+$('options').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if ('back' in b.dataset) { play('tap'); return leave(); }
+  if (b.dataset.m) { mode = b.dataset.m; if (run) run.mode = mode; }
+  if (b.dataset.o === 'snd') { sound = !sound; setSound(sound); }
+  play('tap'); save();
+  if (b.dataset.o === 'help') help(closeSheet); else options();
 });
 function help(then) {
   seenHelp = true; save();
@@ -94,7 +117,7 @@ function help(then) {
     li('<span class="sq"></span>', '<b>Red tiles</b> are about to be hit. Step off, or freeze the attacker with Frost.') +
     li(img(S.item('bomb')), 'Your <b>bag</b> holds three kinds of item. Tap one to use it. Tap a thrown item twice, or pick a tile.') +
     li(img(S.item('gold')), '<b>Gold</b> buys weapon and attribute upgrades at camp, for this run.') +
-    li(img(S.item('stone')), '<b>Moonstones</b> survive death. Spend them in the Sanctum on permanent strength.') +
+    li(img(S.item('stone')), '<b>Moonstones</b> survive death. Spend them under <b>Upgrades</b> in the main menu to get stronger for good.') +
     `</ul><button class="main" data-a="ok">Got it</button>`, () => then());
 }
 
@@ -104,10 +127,10 @@ function begin(friend) {
   if (!friend && pals.length > 1) { // the whistle calls any companion you have rescued before
     return sheet(`<div class="ttl"><h2>Who comes along?</h2></div><div class="opts">${pals.map(k => opt(k, img(petSprite(k)), COMPANIONS[k].name, COMPANIONS[k].role)).join('')}</div>`, k => begin(k));
   }
-  run = G.newRun(profile, undefined, tierPick, friend || pals[0]); save();
+  run = G.newRun(profile, undefined, tierPick, friend || pals[0]); run.mode = mode; save();
   resume(); if (!seenHelp) help(() => { closeSheet(); });
 }
-function resume() { closeSheet(); setAim(null); G.ready(run); show('game'); view.setRun(run); hud(); announce(); next(); }
+function resume(quiet) { closeSheet(); setAim(null); G.ready(run); show('game'); view.setRun(run); hud(); if (!quiet) announce(); next(); }
 const announce = () => toast(G.isBossFloor(run) ? `<b>${FOES[G.biome(run).boss].name}</b>Boss floor` : `<b>${G.biome(run).name}</b>Floor ${run.floor}`);
 
 const scale = (id, v) => { $(id).style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
@@ -115,7 +138,7 @@ function hud() {
   const h = run.hero, ready = G.surging(run);
   $('where').textContent = `Floor ${run.floor}`;
   $('floors').innerHTML = Array.from({ length: FLOORS }, (_, i) => `<i class="${i + 1 < run.floor ? 'on' : i + 1 === run.floor ? 'now' : i % 3 === 2 ? 'b' : ''}"></i>`).join('');
-  $('purse').innerHTML = coin(run.gold) + moon(run.stones);
+  $('purse').innerHTML = coin(run.gold) + moon(profile.stones);
   $('hp').innerHTML = `${h.hp}<small> / ${h.mhp}</small>`; scale('hpbar', h.hp / h.mhp);
   const p = run.pet, up = G.livePet(run); $('pal').hidden = !p; $('pal').className = up ? '' : 'out';
   if (p) $('pal').innerHTML = img(petSprite(p.k)) + (up ? `<div class="bar"><b style="transform:scaleX(${p.hp / G.petStats(run).mhp})"></b></div>` : 'Resting');
@@ -155,6 +178,7 @@ function doAct(a) {
   if (!run || busy || $('game').hidden || !$('sheet').hidden || run.phase !== 'play' || run.queue.length) return false;
   if (aim) setAim(null);
   const ev = G.act(run, a);
+  G.bankStones(profile, run);
   view.events(ev); hud(); save();
   if (run.queue.length || run.phase !== 'play') { stopWalk(); busy = true; setTimeout(() => { busy = false; next(); }, run.phase === 'dead' || run.phase === 'won' ? 900 : 380); }
   return ev;
@@ -232,14 +256,15 @@ function camp() {
 function over() {
   const won = run.phase === 'won', firstBest = run.floor > profile.best, k = run.killer;
   G.bank(profile, run); save(); hud();
-  const afford = SANCTUM.some(u => G.upLevel(profile, u.id) < u.max && sanctumCost(u, G.upLevel(profile, u.id)) <= profile.stones);
+  const afford = canAfford();
   const by = !k ? 'Run ended' : `Slain by ${/^The /.test(k) ? k.replace('The', 'the') : k === 'Tidemaw' ? k : (/^[AEIOU]/.test(k) ? 'an ' : 'a ') + k}`;
   sheet(`<div class="prize"><h2>${won ? 'The Hollow is broken' : by}</h2><p>${won ? `All ${FLOORS} floors cleared. Depth ${run.tier + 2} is open: tougher foes, more moonstones.` : firstBest ? 'Your deepest run yet.' : `Your best is floor ${profile.best}.`}</p>${moon('+' + run.stones)}</div>
     <div class="sum"><div><b>${run.floor}</b>floor</div><div><b>${run.kills}</b>kills</div><div><b>${run.hero.lvl}</b>level</div></div>
-    <button class="${afford ? 'main' : 'quiet'}" data-a="s">Spend moonstones (${profile.stones})</button><button class="${afford ? 'quiet' : 'main'}" data-a="n">Run again</button>`,
-  a => { if (won) tierPick = profile.tier; run = null; save(); if (a === 's') sanctum(); else { title(); begin(); } });
+    <button class="${afford ? 'main' : 'quiet'}" data-a="s">Upgrades ${afford ? `<small>${profile.stones} moonstones to spend</small>` : ''}</button><div class="row even"><button data-a="t">Main menu</button><button class="${afford ? '' : 'main'}" data-a="n">Run again</button></div>`,
+  a => { if (won) tierPick = profile.tier; run = null; save(); a === 's' ? sanctum(title) : (title(), a === 'n' && begin()); });
 }
 let sure = false;
+const back = () => { resume(true); pause(); };
 function pause() {
   if (!run || !$('sheet').hidden || busy) return;
   stopWalk(); setAim(null); sure = false; draw();
@@ -248,12 +273,12 @@ function pause() {
     sheet(`<div class="ttl"><h2>Paused</h2><p>Your run is saved. Close the game any time.</p></div>
       <div class="sum"><div><b>+${Math.round((st.might - 1) * 100)}%</b>damage</div><div><b>${Math.round(st.crit * 100)}%</b>crit</div><div><b>${st.guard}</b>guard</div><div><b>${Math.round(st.dodge * 100)}%</b>dodge</div><div><b>${G.flowMax(run)}</b>flow per Surge</div><div><b>${run.kills}</b>kills</div></div>
       <div class="sec">${arms()}</div>
-      <div class="row even"><button data-a="help">How to play</button><button data-a="snd">Sound ${sound ? 'on' : 'off'}</button><button data-a="menu">Main menu</button><button data-a="quit">${sure ? 'Tap again to end' : 'End this run'}</button></div>
+      <div class="row even"><button data-a="up">Upgrades ${moon(profile.stones)}</button><button data-a="opt">Options</button><button data-a="menu">Main menu</button><button data-a="quit">${sure ? 'Tap again to end' : 'End this run'}</button></div>
       <button class="main stick" data-a="back">Keep going</button>`,
     a => {
       if (a === 'back') closeSheet();
-      if (a === 'help') help(() => { closeSheet(); pause(); });
-      if (a === 'snd') { sound = !sound; setSound(sound); save(); draw(); }
+      if (a === 'up') sanctum(back);
+      if (a === 'opt') options(back);
       if (a === 'menu') title();
       if (a === 'quit') { if (!sure) { sure = true; draw(); } else { G.giveUp(run); save(); next(); } }
     });
@@ -314,7 +339,7 @@ addEventListener('resize', () => { if (!$('title').hidden) drawTitle($('poster')
 // ---------- start ----------
 load();
 // the game was closed on the death screen: keep what that run earned
-if (run && (run.phase === 'dead' || run.phase === 'won')) { G.bank(profile, run); run = null; save(); }
+if (run) { if (playing()) { G.bankStones(profile, run); run.mode = mode; } else { G.bank(profile, run); run = null; } save(); }
 hot?.snapshot?.(pack);
 title();
 document.fonts?.ready.then(() => { if (!$('title').hidden) drawTitle($('poster')); });
