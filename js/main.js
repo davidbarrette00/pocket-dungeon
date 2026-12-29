@@ -268,4 +268,8 @@ hot?.snapshot?.(pack);
 title();
 document.fonts?.ready.then(() => { if (!$('title').hidden) drawTitle($('poster')); });
 navigator.storage?.persist?.().catch(() => {});
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // when a new version has downloaded, switch to it straight away unless a run is on screen
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!$('title').hidden && $('sheet').hidden) location.reload(); });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
