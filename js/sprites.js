@@ -37,7 +37,7 @@ const ICON = {
 };
 const ITEM = {
   potion: `............|....nnnn....|.....vv.....|.....vv.....|....vrrv....|...vrrrrv...|..vrrWrrrv..|..vrWrrrrv..|..vrrrrrrv..|..vRrrrrRv..|...vRRRRv...|....vvvv....`,
-  bandage: `............|............|..wwwwwwww..|.wwwwrrwwwv.|.wwwwrrwwwv.|.wwrrrrrrwv.|.wwrrrrrrwv.|.wwwwrrwwwv.|.wwwwrrwwwv.|..vvvvvvvv..|............|............`,
+  bandage: `........ss..|.......ssss.|......ssnsss|.....ssssnss|....wwsssss.|...wwwwsss..|..swwwwws...|.sssswww....|ssnsssw.....|sssnsss.....|.ssssN......|..ssN.......`,
   bomb: `.......oy...|......n..o..|.....nn.....|....GGGG....|...GGGGGG...|..GWgGGGGG..|..GgGGGGGG..|..GGGGGGGP..|..GGGGGGPP..|...GGGGPP...|....PPPP....|............`,
   acid: `............|....nnnn....|.....vv.....|.....vv.....|....veev....|...veeeev...|..veeWeeev..|..veWeeeev..|..veeeeeev..|..vEeeeeEv..|...vEEEEv...|....vvvv....`,
   smoke: `............|.....vvv....|...vWWWvv...|..vWWWWWvv..|.vvWWWWvvgv.|.vWWWWWWvvg.|vWWWvWWWWvvg|vWWvWWWWvvvg|.vvvvWWvvvg.|..ggvvvvgg..|....gggg....|............`,
@@ -49,6 +49,7 @@ const ITEM = {
 };
 // attribute and upgrade icons, 11x11
 Object.assign(ITEM, {
+  gear: `....ggg....|.g..ggg..g.|.ggggggggg.|..ggGGGgg..|ggggG.Ggggg|gggG...Gggg|ggggG.Ggggg|..ggGGGgg..|.ggggggggg.|.g..ggg..g.|....ggg....`,
   heart: `...........|..rr...rr..|.rrrr.rrrr.|.rWrrrrrrr.|.rrrrrrrrR.|.rrrrrrrrR.|..rrrrrrR..|...rrrrR...|....rrR....|.....R.....|...........`,
   shield: `.vvvvvvvvv.|.vwwwwGGGv.|.vwwwwGGGv.|.vwwwwGGGv.|.vwwwwGGGv.|.vwwwwGGGv.|..vwwwGGv..|..vwwwGGv..|...vwwGv...|....vGv....|.....v.....`,
   boot: `...nnnn....|...nnnN....|v..nnnN....|...nnnN....|vv.nnnN....|...nnnnn...|v..nnnnnnn.|...nnnnnnnn|...NNNNNNNN|...vv...vvv|...........`,

@@ -113,3 +113,35 @@ test('flask charges in an older save become potions', () => {
   const r = fresh(4); delete r.bag; r.hero.flask = 2; r.hero.flaskMax = 3; r.props.push({ kind: 'potion', x: 1, y: 1 }); G.upgradeRun(r);
   assert.deepEqual(r.bag, [{ id: 'potion', n: 2 }, null, null]); assert.equal(r.props.at(-1).id, 'potion'); assert.ok(!('flask' in r.hero));
 });
+test('moonstones can be spent during a run and are never paid out twice', () => {
+  const p = G.newProfile(), r = G.newRun(p, 5);
+  r.stones = 4; G.bankStones(p, r); G.bankStones(p, r); assert.equal(p.stones, 4);
+  r.stones = 6; r.phase = 'dead'; G.bank(p, r); G.bank(p, r); G.bankStones(p, r);
+  assert.equal(p.stones, 6); assert.equal(p.runs, 1);
+});
+test('an upgrade bought during a run gives the same as starting a run with it', () => {
+  for (const id of ['vigor', 'ward', 'wrath', 'steel', 'storm', 'purse', 'fortune', 'insight', 'phoenix', 'flask']) {
+    const a = G.newRun(G.newProfile(), 9), b = G.newRun({ ...G.newProfile(), up: { [id]: 1 } }, 9);
+    G.grant(a, id);
+    for (const k of ['hero', 'base', 'gold', 'luck', 'choices', 'phoenix', 'bag']) assert.deepEqual(a[k], b[k], id + ' ' + k);
+  }
+  const a = G.newRun(G.newProfile(), 9); G.grant(a, 'arsenal'); assert.equal(Object.values(a.slots).filter(Boolean).length, 2);
+});
+test('difficulty changes how hard foes hit', () => {
+  const lost = mode => {
+    let sum = 0;
+    for (let s = 1; s <= 40; s++) {
+      const r = G.newRun(G.newProfile(), s), h = r.hero, [dx, dy] = G.DIRS.find(([x, y]) => G.open(r, h.x + x, h.y + y));
+      r.mode = mode; h.hp = h.mhp = 1000; r.foes = [{ ...r.foes[0], k: 'skeleton', dmg: 40, x: h.x + dx, y: h.y + dy, awake: true, cd: 0, wind: null }];
+      for (let i = 0; i < 5; i++) G.act(r, { t: 'wait' });
+      sum += 1000 - h.hp;
+    }
+    return sum;
+  };
+  const [e, n, h] = ['easy', 'normal', 'hard'].map(lost);
+  assert.ok(Math.abs(e / n - 0.65) < 0.02 && Math.abs(h / n - 1.35) < 0.02, `${e} ${n} ${h}`);
+});
+test('a run saved before heroes got sturdier gains the extra health once', () => {
+  const r = G.newRun(G.newProfile(), 3); delete r.mode; r.hero.hp = 12; r.hero.mhp = 30;
+  G.upgradeRun(G.upgradeRun(r)); assert.equal(r.hero.mhp, 40); assert.equal(r.hero.hp, 22); assert.equal(r.mode, 'normal');
+});
