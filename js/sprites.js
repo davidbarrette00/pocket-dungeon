@@ -42,6 +42,25 @@ const ITEM = {
   chest: `............|............|..nnnnnnnn..|.nnnnnnnnnn.|.nNNNNNNNNn.|.yyyyyyyyyy.|.NNNNyyNNNN.|.nnnnykynnn.|.nnnnyynnnn.|.nnnnnnnnnn.|.NNNNNNNNNN.|............`,
   shrine: `.....mm.....|....mWWm....|....mWWm....|.....mm.....|..gggggggg..|...gGGGGg...|....gGGg....|....gGGg....|....gGGg....|...gGGGGg...|..gggggggg..|..GGGGGGGG..`,
 };
+// attribute and upgrade icons, 11x11
+Object.assign(ITEM, {
+  heart: `...........|..rr...rr..|.rrrr.rrrr.|.rWrrrrrrr.|.rrrrrrrrR.|.rrrrrrrrR.|..rrrrrrR..|...rrrrR...|....rrR....|.....R.....|...........`,
+  shield: `.vvvvvvvvv.|.vwwwwGGGv.|.vwwwwGGGv.|.vwwwwGGGv.|.vwwwwGGGv.|.vwwwwGGGv.|..vwwwGGv..|..vwwwGGv..|...vwwGv...|....vGv....|.....v.....`,
+  boot: `...nnnn....|...nnnN....|v..nnnN....|...nnnN....|vv.nnnN....|...nnnnn...|v..nnnnnnn.|...nnnnnnnn|...NNNNNNNN|...vv...vvv|...........`,
+  target: `....rrr....|..rrwwwrr..|.rwwwwwwwr.|.rwwrrrwwr.|rwwrwwwrwwr|rwwrwrwrwwr|rwwrwwwrwwr|.rwwrrrwwr.|.rwwwwwwwr.|..rrwwwrr..|....rrr....`,
+  meat: `...........|.....oooo..|....oooooo.|...ooOoooo.|...ooooooO.|...oooooOO.|....oooOO..|...voOOO...|..vv.......|wvv........|.w.........`,
+  note: `....tttttt.|....tttttt.|....t....t.|....t....t.|....t....t.|....t....t.|..ttt..ttt.|.tttt.tttt.|.tttt.tttt.|..tt...tt..|...........`,
+  star: `.....y.....|.....y.....|....yyy....|....yyy....|yyyyyyyyyyy|.yyyyyyyyy.|..yyyyyyy..|..yyyyyyY..|.yyyy.yyyY.|.yyy...yYY.|.y.......Y.`,
+  sun: `.....o.....|.o...o...o.|..o.yyy.o..|...yyyyy...|..yyyWyyy..|ooyyWWWyyoo|..yyyWyyy..|...yyyyy...|..o.yyy.o..|.o...o...o.|.....o.....`,
+  eye: `...........|...mmmmm...|.mmwwwwwmm.|mwwwMMMwwwm|mwwMMkMMwwm|mwwMkkkMwwm|mwwMMkMMwwm|mwwwMMMwwwm|.mmwwwwwmm.|...mmmmm...|...........`,
+});
+// one small glyph per damage type, used in menus and beside foes
+const GLYPH = {
+  steel: `.....cc|....ccc|...ccd.|c.ccd..|.ccd...|.hcc...|h..c...`,
+  fire: `...c...|...cc..|.c.ccc.|.cccccc|ccWWccc|ccWWWcc|.ccWcc.`,
+  frost: `...c...|.c.c.c.|..ccc..|cccWccc|..ccc..|.c.c.c.|...c...`,
+  storm: `....ccc|...ccc.|..ccc..|.ccccc.|...cc..|..cc...|.cc....`,
+};
 
 const cache = new Map();
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -73,4 +92,5 @@ export const iced = k => once('i' + k, () => {
 });
 export const weapon = (shape, color, dark) => once('w' + shape + color, () => paint(ICON[shape].split('|'), { c: color, d: dark, h: '#a8703f', i: '#6b4229' }, '#150c14', false));
 export const item = k => once('t' + k, () => paint(ITEM[k].split('|'), {}, '#150c14', false));
+export const glyph = (t, color, dark, outline = '') => once('g' + t + outline, () => paint(GLYPH[t].split('|'), { c: color, d: dark, h: '#a8703f' }, outline, false));
 export const url = c => (c.url ||= c.toDataURL());

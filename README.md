@@ -29,4 +29,4 @@ npm run balance    # how far a careful bot gets, run by run
 npm run build      # run after every change: stamps sw.js so phones pick up the update
 ```
 
-The font is Jersey 15, under the SIL Open Font License (`fonts/OFL.txt`).
+Fonts: Jersey 15 and Figtree, both under the SIL Open Font License (see `fonts/`).

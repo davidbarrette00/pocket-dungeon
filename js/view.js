@@ -7,7 +7,7 @@ import { play } from './audio.js';
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function createView(cv) {
   const g = cv.getContext('2d');
-  let px = 4, T = 64, vw = 0, vh = 0, run = null, shake = 0, hurtAt = -1e9;
+  let px = 4, T = 64, vw = 0, vh = 0, padT = 0, padB = 0, run = null, shake = 0, hurtAt = -1e9;
   const cam = { x: 0, y: 0 }, pos = new Map(), fx = [], hero = { x: 0, y: 0, lx: 0, ly: 0, flash: -1e9, lean: 1 };
   let now = performance.now();
   const add = (delay, life, draw) => fx.push({ at: now + delay, life, draw });
@@ -15,14 +15,17 @@ export function createView(cv) {
   function resize() {
     const dpr = Math.min(3, window.devicePixelRatio || 1), r = cv.getBoundingClientRect();
     if (!r.width || !r.height) return;
+    // the board runs edge to edge; the camera centres in the part no panel covers
+    padT = (document.querySelector('#game header')?.offsetHeight || 0) * dpr;
+    padB = (document.querySelector('#game footer')?.offsetHeight || 0) * dpr;
     cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
     vw = cv.width; vh = cv.height;
-    px = Math.max(2, Math.floor(Math.min(vw / (9 * 16), vh / (9 * 16))));
+    px = Math.max(2, Math.floor(Math.min(vw / (9 * 16), (vh - padT - padB) / (8 * 16))));
     T = px * 16; g.imageSmoothingEnabled = false;
     snap();
   }
   function camGoal() {
-    return { x: hero.x * T + T / 2 - vw / 2, y: hero.y * T + T / 2 - vh / 2 - T * 0.7 };
+    return { x: hero.x * T + T / 2 - vw / 2, y: hero.y * T + T / 2 - (vh + padT - padB) / 2 - T * 0.5 };
   }
   function snap() { if (run) Object.assign(cam, camGoal()); }
   function setRun(r) {
@@ -137,14 +140,8 @@ export function createView(cv) {
     return { X, Y, w, h };
   }
   const shadow = (x, y, s = 1) => { g.fillStyle = 'rgba(15,6,14,.38)'; g.beginPath(); g.ellipse((x + 0.5) * T - cam.x, (y + 0.9) * T - cam.y, T * 0.36 * s, T * 0.11 * s, 0, 0, 7); g.fill(); };
-  function pip(X, Y, type, s = px) { // weakness gem, in the damage type's colour and shape
-    const c = TYPE[type]; g.fillStyle = '#150c14'; g.fillRect(X - 3 * s, Y - 3 * s, 6 * s, 6 * s);
-    g.fillStyle = c.color;
-    const R = (a, b, w, h) => g.fillRect(X + a * s, Y + b * s, w * s, h * s);
-    if (type === 'steel') { R(-2, 1, 1, 1); R(-1, 0, 1, 1); R(0, -1, 1, 1); R(1, -2, 1, 1); R(0, -2, 1, 1); R(1, -1, 1, 1); }
-    if (type === 'fire') { R(-1, -2, 1, 1); R(-1, -1, 2, 1); R(-2, 0, 4, 2); }
-    if (type === 'frost') { R(-1, -2, 2, 4); R(-2, -1, 4, 2); g.fillStyle = '#fff'; R(-1, -1, 1, 1); }
-    if (type === 'storm') { R(0, -2, 2, 1); R(-1, -1, 2, 1); R(-1, 0, 3, 1); R(-1, 1, 1, 1); }
+  function pip(X, Y, type) { // weakness mark
+    const i = S.glyph(type, TYPE[type].color, TYPE[type].dark, '#150c14'); g.drawImage(i, snapPx(X - 5 * px), snapPx(Y - 5 * px), i.width * px, i.height * px);
   }
 
   let last = now;
@@ -174,8 +171,7 @@ export function createView(cv) {
     for (const f of run.foes) if (f.wind) for (const [x, y] of f.wind.cells) if (G.isSeen(run, x, y)) hot.add(y * G.W + x);
     for (const i of hot) {
       const X = (i % G.W) * T - cam.x, Y = ((i / G.W) | 0) * T - cam.y;
-      g.fillStyle = `rgba(230,40,48,${0.42 + beat * 0.1})`; g.fillRect(X + px, Y + px, T - 2 * px, T - 2 * px);
-      g.strokeStyle = '#ff8d86'; g.lineWidth = px; g.strokeRect(X + 1.5 * px, Y + 1.5 * px, T - 3 * px, T - 3 * px);
+      g.fillStyle = `rgba(226,38,52,${0.62 + beat * 0.12})`; g.fillRect(X + px, Y + px, T - 2 * px, T - 2 * px);
     }
     // what the active weapon can hit from here
     const c = TYPE[run.active], reach = new Map();
@@ -215,8 +211,14 @@ export function createView(cv) {
     if (!done) drawHero();
     for (let i = fx.length - 1; i >= 0; i--) { const e = fx[i], k = (now - e.at) / e.life; if (k >= 1) fx.splice(i, 1); else if (k >= 0) { g.save(); e.draw(k); g.restore(); } }
     g.globalAlpha = 1;
+    const lx = (hero.x + 0.5) * T - cam.x, ly = (hero.y + 0.5) * T - cam.y, light = g.createRadialGradient(lx, ly, T * 2.6, lx, ly, T * 7);
+    light.addColorStop(0, b.deep + '00'); light.addColorStop(1, b.deep + 'd0'); g.fillStyle = light; g.fillRect(0, 0, vw, vh);
     const hk = (now - hurtAt) / 320, low = h.hp > 0 && h.hp < h.mhp * 0.3;
-    if ((hk > 0 && hk < 1) || low) { g.strokeStyle = `rgba(216,40,48,${Math.max(low ? 0.35 + beat * 0.12 : 0, hk > 0 && hk < 1 ? (1 - hk) * 0.8 : 0)})`; g.lineWidth = px * 8; g.strokeRect(0, 0, vw, vh); }
+    if ((hk > 0 && hk < 1) || low) {
+      const v = g.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.42, vw / 2, vh / 2, Math.max(vw, vh) * 0.62);
+      v.addColorStop(0, 'rgba(216,40,48,0)'); v.addColorStop(1, `rgba(216,40,48,${Math.max(low ? 0.4 + beat * 0.12 : 0, hk > 0 && hk < 1 ? (1 - hk) * 0.75 : 0)})`);
+      g.fillStyle = v; g.fillRect(0, 0, vw, vh);
+    }
     Object.assign(cam, keep);
   }
   requestAnimationFrame(frame);

@@ -23,10 +23,14 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(pack())); } cat
 
 // ---------- small pieces ----------
 const img = (c, cls = '') => `<img class="${cls}" src="${S.url(c)}" alt="">`;
-const stones = n => `<span class="stone">${img(S.item('stone'))}${n}</span>`;
-const gold = n => `<span class="gold">${img(S.item('gold'))}${n}</span>`;
-const wimg = (w, cls = 'w') => img(S.weapon(w.shape, TYPE[w.type].color, TYPE[w.type].dark), cls);
-const ty = (t, label) => `<span class="ty" style="--c:${TYPE[t].color}">${label || TYPE[t].name}</span>`;
+const coin = n => `<span class="coin">${img(S.item('gold'))}${n}</span>`;
+const moon = n => `<span class="coin moon">${img(S.item('stone'))}${n}</span>`;
+const wimg = (w, cls = '') => img(S.weapon(w.shape, TYPE[w.type].color, TYPE[w.type].dark), cls);
+const glyph = (t, cls = '') => img(S.glyph(t, TYPE[t].color, TYPE[t].dark), cls);
+const num = (n, cls = '') => `<span class="num ${cls}">${n}</span>`;
+const sword = () => img(S.weapon('sword', TYPE.steel.color, TYPE.steel.dark), 'ic');
+const ICONS = { might: sword, wrath: sword, vital: 'heart', vigor: 'heart', guard: 'shield', ward: 'shield', dodge: 'boot', crit: 'target', feast: 'meat', greed: 'gold', purse: 'gold', rhythm: 'note', flask: 'potion', arsenal: 'chest', fortune: 'star', insight: 'eye', phoenix: 'sun' };
+const icon = id => (TYPE[id] ? glyph(id, 'ic') : typeof ICONS[id] === 'function' ? ICONS[id]() : img(S.item(ICONS[id]), 'ic'));
 const view = createView($('board'));
 
 function show(id) {
@@ -35,11 +39,15 @@ function show(id) {
   if (id === 'game') view.resize();
 }
 let sheetAct = null;
-function sheet(html, onAct) { $('sheet').innerHTML = `<div class="card">${html}</div>`; $('sheet').hidden = false; sheetAct = onAct; }
+function sheet(html, onAct) {
+  $('toast').classList.remove('on');
+  const fresh = $('sheet').hidden; // slide in when it opens, not when it redraws
+  $('sheet').innerHTML = `<div class="card${fresh ? ' in' : ''}">${html}</div>`; $('sheet').hidden = false; sheetAct = onAct;
+}
 function closeSheet() { $('sheet').hidden = true; $('sheet').innerHTML = ''; sheetAct = null; }
 $('sheet').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && sheetAct) { play('tap'); sheetAct(b.dataset.a, b.dataset.v); } });
 let toastT;
-function toast(t) { $('toast').innerHTML = `<span>${t}</span>`; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2600); }
+function toast(t) { $('toast').innerHTML = t; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 1900); }
 
 // ---------- title and sanctum ----------
 let tierPick = 0;
@@ -48,9 +56,9 @@ function title() {
   tierPick = Math.min(tierPick, profile.tier);
   const live = run && run.phase !== 'dead' && run.phase !== 'won';
   $('menu').innerHTML =
-    (live ? `<button class="main" data-a="go">Continue, floor ${run.floor}</button>` : `<button class="main" data-a="new">Enter the dungeon</button>`) +
-    (profile.tier && !live ? `<button class="wide" data-a="tier">Depth ${tierPick + 1} of ${profile.tier + 1}${tierPick ? ': tougher foes, more moonstones' : ''}</button>` : '') +
-    `<button data-a="sanctum">Sanctum ${stones(profile.stones)}</button><button data-a="help">How to play</button>`;
+    (live ? `<button class="main" data-a="go">Continue on floor ${run.floor}</button>` : `<button class="main" data-a="new">Enter the dungeon</button>`) +
+    (profile.tier && !live ? `<button class="quiet wide" data-a="tier">Depth ${tierPick + 1} of ${profile.tier + 1}${tierPick ? ': tougher foes, more moonstones' : ''}</button>` : '') +
+    `<button class="quiet" data-a="sanctum">Sanctum ${moon(profile.stones)}</button><button class="quiet" data-a="help">How to play</button>`;
 }
 $('menu').addEventListener('click', e => {
   const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
@@ -58,14 +66,16 @@ $('menu').addEventListener('click', e => {
   if (a === 'new') begin(); if (a === 'go') resume(); if (a === 'sanctum') sanctum(); if (a === 'help') help(title);
   if (a === 'tier') { tierPick = (tierPick + 1) % (profile.tier + 1); title(); }
 });
+const GROUPS = [['Damage', ['wrath', 'steel', 'fire', 'frost', 'storm']], ['Survival', ['vigor', 'ward', 'flask', 'phoenix']], ['Fortune', ['purse', 'fortune', 'arsenal', 'insight']]];
 function sanctum() {
   closeSheet(); show('sanctum');
   const top = document.querySelector('#sanctum .list')?.scrollTop || 0;
-  $('sanctum').innerHTML = `<header><h2>Sanctum</h2>${stones(profile.stones)}<p>Everything here lasts for all future runs.</p></header><div class="list">` +
-    SANCTUM.map(u => {
-      const l = G.upLevel(profile, u.id), full = l >= u.max, c = sanctumCost(u, l);
-      return `<button data-u="${u.id}" ${full || c > profile.stones ? 'disabled' : ''}><strong${u.type ? ` style="color:${TYPE[u.type].color}"` : ''}>${u.name}</strong><small>${u.desc}</small><span class="dots">${Array.from({ length: u.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span><span class="cost">${full ? 'Full' : stones(c)}</span></button>`;
-    }).join('') + `</div><div class="foot"><button class="main" data-back>Back</button></div>`;
+  const row = id => {
+    const u = SANCTUM.find(s => s.id === id), l = G.upLevel(profile, id), full = l >= u.max, c = sanctumCost(u, l), no = full || c > profile.stones;
+    return `<button data-u="${id}" ${no ? 'disabled class="off"' : ''}>${icon(id)}<span class="tx"><strong>${u.name}</strong><small>${u.desc}</small><span class="dots">${Array.from({ length: u.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span></span>${full ? '<small>Full</small>' : moon(c)}</button>`;
+  };
+  $('sanctum').innerHTML = `<header><h2>Sanctum</h2>${moon(profile.stones)}</header><div class="list"><p style="padding:0 4px;color:var(--dim)">Upgrades here last for every future run.</p>` +
+    GROUPS.map(([name, ids]) => `<h3>${name}</h3><div class="group">${ids.map(row).join('')}</div>`).join('') + `</div><div class="foot"><button class="main" data-back>Done</button></div>`;
   document.querySelector('#sanctum .list').scrollTop = top;
 }
 $('sanctum').addEventListener('click', e => {
@@ -75,14 +85,15 @@ $('sanctum').addEventListener('click', e => {
 });
 function help(then) {
   seenHelp = true; save();
-  sheet(`<h2>How to play</h2><ul class="how">
-    <li>${img(S.creature('hero'))}<span>Swipe to step. Swipe at a foe to strike it. Tap a tile to walk there, or tap yourself to wait a turn. Foes move only when you do.</span></li>
-    <li>${img(S.creature('slime'))}<span>The gem by each foe shows its weakness. Tap a weapon to switch: switching is free, and a weakness takes 60% more damage.</span></li>
-    <li>${img(S.weapon('flail', TYPE.storm.color, TYPE.storm.dark))}<span>Mixing damage types builds flow. Four different types in your last four hits means 45% more damage.</span></li>
-    <li><span class="sq"></span><span>Red tiles are about to be hit. Step off them. Frost cancels the attack.</span></li>
-    <li>${img(S.item('gold'))}<span>Gold buys weapon and attribute upgrades at the camp after each floor.</span></li>
-    <li>${img(S.item('stone'))}<span>Moonstones are rare. You keep them when you die, and the Sanctum turns them into permanent strength.</span></li>
-  </ul><button class="main" data-a="ok">Got it</button>`, () => then());
+  const li = (pic, t) => `<li>${pic}<span>${t}</span></li>`;
+  sheet(`<h2>How to play</h2><ul class="how">` +
+    li(img(S.creature('hero')), '<b>Swipe</b> to step or strike. <b>Tap</b> a tile to walk there. Tap yourself to wait. Foes move only when you do.') +
+    li(glyph('frost'), 'The mark by a foe is its <b>weakness</b>: 60% more damage. Switching weapons is free.') +
+    li(img(S.item('note')), 'Mix damage types to build <b>flow</b>, up to 45% more damage with all four.') +
+    li('<span class="sq"></span>', '<b>Red tiles</b> are about to be hit. Step off, or freeze the attacker with Frost.') +
+    li(img(S.item('gold')), '<b>Gold</b> buys weapon and attribute upgrades at camp, for this run.') +
+    li(img(S.item('stone')), '<b>Moonstones</b> survive death. Spend them in the Sanctum on permanent strength.') +
+    `</ul><button class="main" data-a="ok">Got it</button>`, () => then());
 }
 
 // ---------- the run ----------
@@ -91,23 +102,24 @@ function begin() {
   resume(); if (!seenHelp) help(() => { closeSheet(); });
 }
 function resume() { closeSheet(); show('game'); view.setRun(run); hud(); announce(); next(); }
-const announce = () => toast(G.isBossFloor(run) ? `${FOES[G.biome(run).boss].name} awaits` : `Floor ${run.floor}: ${G.biome(run).name}`);
+const announce = () => toast(G.isBossFloor(run) ? `<b>${FOES[G.biome(run).boss].name}</b>Boss floor` : `<b>${G.biome(run).name}</b>Floor ${run.floor}`);
 
+const scale = (id, v) => { $(id).style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
 function hud() {
-  const h = run.hero, st = G.stats(run), flow = 1 + G.flowSteps(run) * st.flowStep, need = G.xpNeed(h.lvl);
-  $('where').innerHTML = `Floor ${run.floor} of ${FLOORS}<small>${G.biome(run).name}</small>`;
-  $('purse').innerHTML = gold(run.gold) + stones(run.stones);
-  const [hp, xp] = document.querySelectorAll('#bars .bar');
-  hp.firstChild.style.transform = `scaleX(${h.hp / h.mhp})`; hp.lastChild.textContent = `${h.hp} / ${h.mhp}`;
-  xp.firstChild.style.transform = `scaleX(${h.xp / need})`; xp.lastChild.textContent = `Level ${h.lvl}` + (flow > 1 ? `, flow ×${flow.toFixed(2)}` : '');
-  $('flask').innerHTML = img(S.item('potion')) + h.flask; $('flask').disabled = !h.flask || h.hp >= h.mhp;
+  const h = run.hero, st = G.stats(run), flow = 1 + G.flowSteps(run) * st.flowStep;
+  $('where').textContent = `Floor ${run.floor}`;
+  $('floors').innerHTML = Array.from({ length: FLOORS }, (_, i) => `<i class="${i + 1 < run.floor ? 'on' : i + 1 === run.floor ? 'now' : i % 3 === 2 ? 'b' : ''}"></i>`).join('');
+  $('purse').innerHTML = coin(run.gold) + moon(run.stones);
+  $('hp').innerHTML = `${h.hp}<small> / ${h.mhp}</small>`; scale('hpbar', h.hp / h.mhp);
+  $('lvl').innerHTML = (flow > 1 ? `<b>Flow +${Math.round((flow - 1) * 100)}%</b> &nbsp; ` : '') + `Level ${h.lvl}`; scale('xpbar', h.xp / G.xpNeed(h.lvl));
   $('slots').innerHTML = TYPES.map(t => {
     const w = run.slots[t], c = TYPE[t].color;
-    if (!w) return `<button class="slot none" style="--c:${c}" disabled><em>${TYPE[t].name}</em><small>empty</small></button>`;
-    return `<button class="slot ${run.active === t ? 'on' : ''}" style="--c:${c}" data-t="${t}" aria-pressed="${run.active === t}" aria-label="${TYPE[t].name}: ${G.weaponName(w)}"><i class="fl ${run.recent.includes(t) ? 'lit' : ''}"></i><span class="pw">${G.shownPower(w)}</span>${img(S.weapon(w.shape, run.active === t ? '#fff6e4' : c, TYPE[t].dark), '')}<em>${TYPE[t].name}</em></button>`;
-  }).join('');
+    if (!w) return `<button class="slot none" style="--c:${c}" disabled aria-label="${TYPE[t].name}: empty">${glyph(t)}<span class="nm">${TYPE[t].name}</span></button>`;
+    return `<button class="slot ${run.active === t ? 'on' : ''}" style="--c:${c}" data-t="${t}" aria-pressed="${run.active === t}" aria-label="${TYPE[t].name}: ${G.weaponName(w)}">${run.recent.includes(t) ? '<i class="fl"></i>' : ''}${wimg(w)}<span class="nm">${TYPE[t].name}${num(G.shownPower(w))}</span></button>`;
+  }).join('') + `<button class="slot" id="flask" aria-label="Drink flask, ${h.flask} left" ${!h.flask || h.hp >= h.mhp ? 'disabled' : ''}>${img(S.item('potion'))}${num(h.flask)}</button>`;
   const f = run.foes.filter(f => f.awake && G.visible(run, f.x, f.y)).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
-  $('foe').innerHTML = f ? `<b>${f.elite ? 'Elite ' : ''}${FOES[f.k].name} ${f.hp}/${f.mhp}</b>${ty(f.weak, 'Weak: ' + TYPE[f.weak].name)}${f.res ? ty(f.res, 'Resists ' + TYPE[f.res].name) : ''}` : '';
+  const tag = (t, res) => (t ? `<span class="ty${res ? ' res' : ''}" style="--c:${TYPE[t].color}">${glyph(t)}${res ? 'Resists' : 'Weak to'} ${TYPE[t].name}</span>` : '');
+  $('foe').innerHTML = f ? `<strong>${f.elite ? 'Elite ' : ''}${FOES[f.k].name}</strong>${num(f.hp)}<div class="bar"><b style="transform:scaleX(${f.hp / f.mhp})"></b></div>${tag(f.weak)}${tag(f.res, true)}` : '';
 }
 let busy = false; // short pause so the last blow is seen before a sheet covers it
 function doAct(a) {
@@ -126,44 +138,52 @@ function next() {
   closeSheet(); hud();
 }
 const after = () => { save(); hud(); next(); };
+const opt = (a, pic, name, desc, more = '', v = '', off = false) => `<button class="opt${off ? ' off' : ''}" data-a="${a}" data-v="${v}" ${off ? 'disabled' : ''}>${pic}<span class="tx"><strong>${name}</strong><small>${desc}</small></span>${more}</button>`;
 function level() {
   const q = run.queue[0];
-  sheet(`<h2>${q.shrine ? 'The shrine offers' : `Level ${run.hero.lvl}`}</h2><p>Choose one. It lasts until this run ends.</p><div class="opts plain">` +
-    q.opts.map((id, i) => `<button data-a="${i}"><strong${BOONS[id].type ? ` style="--c:${TYPE[BOONS[id].type].color}"` : ''}>${BOONS[id].name}${run.boons[id] ? ` (have ${run.boons[id]})` : ''}</strong><small>${BOONS[id].desc}</small></button>`).join('') + '</div>',
+  sheet(`<div class="ttl"><h2>${q.shrine ? 'A quiet shrine' : `Level ${run.hero.lvl}`}</h2><p>Choose one for the rest of this run.</p></div><div class="opts">` +
+    q.opts.map((id, i) => opt(i, icon(id), BOONS[id].name, BOONS[id].desc, run.boons[id] ? `<small>Have ${run.boons[id]}</small>` : '')).join('') + '</div>',
   a => { G.choose(run, +a); play('level'); after(); });
 }
-const wcard = (w, label) => `<div><small>${label}</small>${wimg(w, '')}<strong style="color:${RARITY[w.rar].color}">${G.weaponName(w)}</strong><span class="big">${G.shownPower(w)} power</span><small>${RARITY[w.rar].name} ${TYPE[w.type].name}</small>${G.weaponTraits(w).map(t => `<small>${t}</small>`).join('')}</div>`;
+const versus = (w, old) => { const d = old ? G.shownPower(w) - G.shownPower(old) : 0; return d ? num((d > 0 ? '+' : '') + d, d > 0 ? 'up' : 'dn') : ''; };
 function loot() {
-  const w = run.queue[0].weapon, old = run.slots[w.type];
-  sheet(`<h2>${old ? 'A new weapon' : `Your first ${TYPE[w.type].name} weapon`}</h2><p>${TYPE[w.type].perk}.</p><div class="vs">${wcard(w, 'Found')}${old ? wcard(old, 'Equipped') : `<div><small>Equipped</small><strong>Nothing in the ${TYPE[w.type].name} slot</strong></div>`}</div>
-    <div class="row"><button data-a="1">Sell it ${gold('+' + G.salvage(w))}</button><button class="main" data-a="0">Equip</button></div>`,
+  const w = run.queue[0].weapon, old = run.slots[w.type], T = TYPE[w.type];
+  sheet(`<div class="prize">${wimg(w)}<h2 style="color:${RARITY[w.rar].color}">${G.weaponName(w)}</h2><span class="ty" style="--c:${T.color}">${glyph(w.type)}${RARITY[w.rar].name} ${T.name}</span>
+      <div class="num">${G.shownPower(w)} power ${versus(w, old)}</div><p>${[T.perk, ...G.weaponTraits(w)].join('. ')}.</p></div>
+    ${old ? `<div class="mine">${wimg(old)}<span class="tx"><small>Replaces</small><strong>${G.weaponName(old)}</strong>${G.weaponTraits(old).length ? `<small>${G.weaponTraits(old).join('. ')}</small>` : ''}</span>${num(G.shownPower(old))}</div>` : ''}
+    <div class="row"><button data-a="1">Sell ${coin(G.salvage(w))}</button><button class="main" data-a="0">Equip</button></div>`,
   a => { G.choose(run, +a); play('forge'); after(); });
 }
 function camp() {
-  const c = run.camp, h = run.hero, dis = n => (run.gold < n ? 'disabled' : '');
-  const old = document.querySelector('#sheet .card')?.scrollTop || 0, w = c.offer;
-  sheet(`<div class="head"><h2>Camp</h2>${gold(run.gold)}</div><p>You rested after floor ${run.floor}. Health ${h.hp} of ${h.mhp}, flasks ${h.flask} of ${h.flaskMax}.</p>
-    <h3>Forge your weapons</h3><div class="opts">` + TYPES.filter(t => run.slots[t]).map(t => { const s = run.slots[t], n = G.shownPower({ ...s, plus: s.plus + 1 }), k = G.forgeCost(s); return `<button data-a="forge" data-v="${t}" ${dis(k)}>${wimg(s)}<strong style="--c:${TYPE[t].color}">${G.weaponName(s)}</strong><small>${G.shownPower(s)} to ${n} power</small><span class="cost">${gold(k)}</span></button>`; }).join('') +
-    `</div>` + (c.train.length ? `<h3>Train an attribute</h3><div class="opts plain">` + c.train.map(id => `<button data-a="train" data-v="${id}" ${dis(G.trainCost(run))}><strong>${BOONS[id].name}</strong><small>${BOONS[id].desc}</small><span class="cost">${gold(G.trainCost(run))}</span></button>`).join('') + '</div>' : '') +
-    `<h3>Buy</h3><div class="opts">` + (w ? `<button data-a="buy" ${dis(c.offerCost)}>${wimg(w)}<strong style="--c:${RARITY[w.rar].color}">${G.weaponName(w)}</strong><small>${G.shownPower(w)} power ${TYPE[w.type].name}${run.slots[w.type] ? `, yours is ${G.shownPower(run.slots[w.type])}` : ', fills an empty slot'}${G.weaponTraits(w).map(t => '. ' + t).join('')}</small><span class="cost">${gold(c.offerCost)}</span></button>` : '') +
-    `<button data-a="meal" ${h.hp >= h.mhp ? 'disabled' : dis(G.mealCost(run))}>${img(S.item('potion'), 'w')}<strong>Hot meal</strong><small>Heal ${Math.ceil(h.mhp * 0.35)}</small><span class="cost">${gold(G.mealCost(run))}</span></button></div>
+  const c = run.camp, h = run.hero, w = c.offer, poor = n => run.gold < n, top = document.querySelector('#sheet .card')?.scrollTop || 0;
+  const forge = t => {
+    const s = run.slots[t]; if (!s) return `<div class="tile none">${TYPE[t].name}<br>empty</div>`;
+    const k = G.forgeCost(s);
+    return `<button class="tile${poor(k) ? ' off' : ''}" data-a="forge" data-v="${t}" ${poor(k) ? 'disabled' : ''} aria-label="Forge ${G.weaponName(s)}">${wimg(s, 'ic')}<span class="num">${G.shownPower(s)} <em>+${G.shownPower({ ...s, plus: s.plus + 1 }) - G.shownPower(s)}</em></span>${coin(k)}</button>`;
+  };
+  const train = id => { const k = G.trainCost(run); return `<button class="tile wide${poor(k) ? ' off' : ''}" data-a="train" data-v="${id}" ${poor(k) ? 'disabled' : ''}><span class="hd">${icon(id)}<strong>${BOONS[id].name}</strong></span><small>${BOONS[id].desc}</small>${coin(k)}</button>`; };
+  const mk = G.mealCost(run), full = h.hp >= h.mhp;
+  sheet(`<div class="head"><div class="ttl"><h2>Camp</h2><p>Floor ${run.floor} cleared</p></div>${coin(run.gold)}</div>
+    <div class="sec"><h3>Forge weapons</h3><div class="tiles">${TYPES.map(forge).join('')}</div></div>
+    ${c.train.length ? `<div class="sec"><h3>Train</h3><div class="tiles two">${c.train.map(train).join('')}</div></div>` : ''}
+    <div class="sec"><h3>Trader</h3><div class="opts">${w ? opt('buy', wimg(w), G.weaponName(w), [`${G.shownPower(w)} power ${TYPE[w.type].name}`, run.slots[w.type] ? `yours has ${G.shownPower(run.slots[w.type])}` : 'fills an empty slot'].join(', ') + G.weaponTraits(w).map(t => '. ' + t).join(''), coin(c.offerCost), '', poor(c.offerCost)) : ''}
+      ${opt('meal', icon('feast'), 'Hot meal', full ? 'You are at full health' : `Heal ${Math.min(h.mhp - h.hp, Math.ceil(h.mhp * 0.35))}, you have ${h.hp} of ${h.mhp}`, coin(mk), '', full || poor(mk))}</div></div>
     <button class="main stick" data-a="leave">Descend to floor ${run.floor + 1}</button>`,
   (a, v) => {
     if (!G.campDo(run, a, v)) return;
     if (a === 'leave') { play('stairs'); save(); view.setRun(run); closeSheet(); hud(); announce(); return; }
     play(a === 'meal' ? 'heal' : 'forge'); save(); hud(); camp();
   });
-  document.querySelector('#sheet .card').scrollTop = old;
+  document.querySelector('#sheet .card').scrollTop = top;
 }
 function over() {
-  const won = run.phase === 'won', firstBest = run.floor > profile.best;
+  const won = run.phase === 'won', firstBest = run.floor > profile.best, k = run.killer;
   G.bank(profile, run); save(); hud();
   const afford = SANCTUM.some(u => G.upLevel(profile, u.id) < u.max && sanctumCost(u, G.upLevel(profile, u.id)) <= profile.stones);
-  sheet(`<h2>${won ? 'The Hollow is broken' : run.killer ? `Slain by ${/^The /.test(run.killer) ? run.killer.replace('The', 'the') : (/^[AEIOU]/.test(run.killer) ? 'an ' : 'a ') + run.killer}` : 'Run ended'}</h2>
-    <p>${won ? `You cleared all ${FLOORS} floors. Depth ${run.tier + 2} is open: tougher foes, more moonstones.` : firstBest ? 'Your deepest run yet.' : `Your best is floor ${profile.best}.`}</p>
-    <div class="haul">${img(S.item('stone'))}<span class="stone">+${run.stones}</span></div>
+  const by = !k ? 'Run ended' : `Slain by ${/^The /.test(k) ? k.replace('The', 'the') : k === 'Tidemaw' ? k : (/^[AEIOU]/.test(k) ? 'an ' : 'a ') + k}`;
+  sheet(`<div class="prize"><h2>${won ? 'The Hollow is broken' : by}</h2><p>${won ? `All ${FLOORS} floors cleared. Depth ${run.tier + 2} is open: tougher foes, more moonstones.` : firstBest ? 'Your deepest run yet.' : `Your best is floor ${profile.best}.`}</p>${moon('+' + run.stones)}</div>
     <div class="sum"><div><b>${run.floor}</b>floor</div><div><b>${run.kills}</b>kills</div><div><b>${run.hero.lvl}</b>level</div></div>
-    <button ${afford ? 'class="main"' : 'style="text-align:center"'} data-a="s">Sanctum: ${profile.stones} to spend</button><button ${afford ? 'style="text-align:center"' : 'class="main"'} data-a="n">Run again</button>`,
+    <button class="${afford ? 'main' : 'quiet'}" data-a="s">Spend moonstones (${profile.stones})</button><button class="${afford ? 'quiet' : 'main'}" data-a="n">Run again</button>`,
   a => { if (won) tierPick = profile.tier; run = null; save(); a === 's' ? sanctum() : begin(); });
 }
 let sure = false;
@@ -172,11 +192,11 @@ function pause() {
   stopWalk(); sure = false; draw();
   function draw() {
     const st = G.stats(run);
-    sheet(`<h2>Paused</h2><p>Your run is saved. You can close the game and come back.</p>
-      <div class="sum"><div><b>${Math.round((st.might - 1) * 100)}%</b>bonus damage</div><div><b>${st.guard}</b>guard</div><div><b>${Math.round(st.dodge * 100)}%</b>dodge</div><div><b>${Math.round(st.crit * 100)}%</b>crit</div><div><b>${Math.round(st.flowStep * 100)}%</b>flow step</div><div><b>${run.kills}</b>kills</div></div>
-      <div class="opts">${TYPES.filter(t => run.slots[t]).map(t => { const w = run.slots[t]; return `<div class="head" style="justify-content:start">${wimg(w)}<span style="color:${TYPE[t].color};line-height:1">${G.weaponName(w)}<br><small style="font-size:18px;color:#dcc3bd">${[TYPE[t].perk, ...G.weaponTraits(w)].join('. ')}</small></span></div>`; }).join('')}</div>
-      <button class="main" data-a="back">Keep going</button>
-      <div class="row"><button data-a="help">How to play</button><button data-a="snd">Sound ${sound ? 'on' : 'off'}</button><button data-a="menu">Main menu</button><button data-a="quit">${sure ? 'Tap again to end' : 'End this run'}</button></div>`,
+    sheet(`<div class="ttl"><h2>Paused</h2><p>Your run is saved. Close the game any time.</p></div>
+      <div class="sum"><div><b>+${Math.round((st.might - 1) * 100)}%</b>damage</div><div><b>${Math.round(st.crit * 100)}%</b>crit</div><div><b>${st.guard}</b>guard</div><div><b>${Math.round(st.dodge * 100)}%</b>dodge</div><div><b>+${Math.round(st.flowStep * 100)}%</b>per flow step</div><div><b>${run.kills}</b>kills</div></div>
+      <div class="sec">${TYPES.filter(t => run.slots[t]).map(t => { const w = run.slots[t]; return `<div class="mine">${wimg(w)}<span class="tx"><strong>${G.weaponName(w)}</strong><small>${[TYPE[t].perk, ...G.weaponTraits(w)].join('. ')}</small></span>${num(G.shownPower(w))}</div>`; }).join('')}</div>
+      <div class="row even"><button data-a="help">How to play</button><button data-a="snd">Sound ${sound ? 'on' : 'off'}</button><button data-a="menu">Main menu</button><button data-a="quit">${sure ? 'Tap again to end' : 'End this run'}</button></div>
+      <button class="main stick" data-a="back">Keep going</button>`,
     a => {
       if (a === 'back') closeSheet();
       if (a === 'help') help(() => { closeSheet(); pause(); });
@@ -221,8 +241,7 @@ stage.addEventListener('pointerup', e => {
   walkTo(c.x, c.y);
 });
 stage.addEventListener('pointercancel', () => { touch = null; });
-$('slots').addEventListener('click', e => { const t = e.target.closest('[data-t]')?.dataset.t; if (t) { play('tap'); doAct({ t: 'slot', type: t }); } });
-$('flask').addEventListener('click', () => doAct({ t: 'flask' }));
+$('slots').addEventListener('click', e => { if (e.target.closest('#flask')) return void doAct({ t: 'flask' }); const t = e.target.closest('[data-t]')?.dataset.t; if (t) { play('tap'); doAct({ t: 'slot', type: t }); } });
 $('pause').addEventListener('click', () => { play('tap'); pause(); });
 const KEYS = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] };
 addEventListener('keydown', e => {
@@ -240,6 +259,8 @@ addEventListener('resize', () => { if (!$('title').hidden) drawTitle($('poster')
 
 // ---------- start ----------
 load();
+// the game was closed on the death screen: keep what that run earned
+if (run && (run.phase === 'dead' || run.phase === 'won')) { G.bank(profile, run); run = null; save(); }
 hot?.snapshot?.(pack);
 title();
 document.fonts?.ready.then(() => { if (!$('title').hidden) drawTitle($('poster')); });
