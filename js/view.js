@@ -1,5 +1,5 @@
 // Draws a run on a canvas and turns engine events into motion.
-import { TYPE, FOES, BIOMES, CLASSES, MARK } from './data.js';
+import { TYPE, FOES, CLASSES, MARK, COMPANIONS } from './data.js';
 import * as G from './engine.js';
 import * as S from './sprites.js';
 import { play } from './audio.js';
@@ -90,7 +90,7 @@ export function createView(cv) {
       } else if (e.e === 'push') { if (e.slam) { float('Stunned', e.x, e.y + 0.5, '#f3e6d0', d + 120, 0.75); burst(e.x, e.y, ['#c9b59f', '#fff'], 10, d + 90, 0.8); }
       } else if (e.e === 'skill') { // a flash in the hero's colour, then what the skill does
         const c = CLASSES[run.cls].color; play(e.id);
-        float(CLASSES[run.cls].skill.name, h.x, h.y - 0.6, c, 0, 1.25); burst(h.x, h.y, [c, '#fff'], 18, 0, 1.2);
+        float(CLASSES[run.cls][e.n ? 'second' : 'skill'].name, h.x, h.y - 0.6, c, 0, 1.25); burst(h.x, h.y, [c, '#fff'], 18, 0, 1.2);
         if (e.id === 'slam') { shake = Math.max(shake, 8); add(0, 300, k => { g.globalAlpha = 1 - k; g.strokeStyle = '#f3e6d0'; g.lineWidth = px * 4 * (1 - k); g.beginPath(); g.arc((e.x + 0.5) * T - cam.x, (e.y + 0.5) * T - cam.y, T * (0.3 + 1.5 * Math.sqrt(k)), 0, 7); g.stroke(); }); }
         if (e.id === 'vanish') for (let i = 0; i < 9; i++) add(i * 12, 520, k => { g.globalAlpha = (1 - k) * 0.65; g.fillStyle = i % 2 ? '#64405f' : '#a86a9a'; g.beginPath(); g.arc((e.x + 0.5 + Math.cos(i * 2.4) * k * 1.1) * T - cam.x, (e.y + 0.5 + Math.sin(i * 2.4) * k * 1.1) * T - cam.y, T * 0.32 * (1 - k * 0.5), 0, 7); g.fill(); });
         if (e.id === 'howl') for (let i = 0; i < 3; i++) add(i * 90, 420, k => { g.globalAlpha = (1 - k) * 0.8; g.strokeStyle = c; g.lineWidth = px * 2; g.beginPath(); g.arc((e.x + 0.5) * T - cam.x, (e.y + 0.5) * T - cam.y, T * (0.4 + k * 3), 0, 7); g.stroke(); });
@@ -99,6 +99,21 @@ export function createView(cv) {
         d += 50; const X0 = e.x, Y0 = e.y; shake = Math.max(shake, e.r > 1 ? 10 : 7); setTimeout(() => play('crash'), d);
         add(d, 340, k => { const r = T * (0.3 + (e.r + 0.5) * Math.sqrt(k)); g.strokeStyle = GOLD; g.globalAlpha = 1 - k; g.lineWidth = px * 4 * (1 - k * 0.7); g.beginPath(); g.ellipse((X0 + 0.5) * T - cam.x, (Y0 + 0.75) * T - cam.y, r, r * 0.72, 0, 0, 7); g.stroke(); });
         burst(e.x, e.y, ['#c9b59f', GOLD, '#fff'], 26, d, 1.4 + e.r * 0.4);
+      } else if (e.e === 'dart') { // here and there and gone again
+        d += 60; const spr = S.creature(look()), a = Math.random() * 6.28; if (P) P.flash = now + d;
+        add(d - 30, 230, k => { g.globalAlpha = (1 - k) * 0.7; g.drawImage(spr, snapPx((e.x + Math.cos(a) * 0.5 + 0.5) * T - cam.x) - (spr.width * px) / 2, snapPx((e.y + Math.sin(a) * 0.3 + 1) * T - cam.y) - spr.height * px, spr.width * px, spr.height * px); });
+        add(d, 170, k => { const q = (k - 0.5) * 1.7; g.globalAlpha = 1 - k; g.strokeStyle = '#fff'; g.lineWidth = px * 2.5 * (1 - k); g.beginPath(); g.moveTo((e.x + 0.5 - Math.cos(a) * 0.8) * T - cam.x, (e.y + 0.5 - Math.sin(a) * 0.8) * T - cam.y); g.lineTo((e.x + 0.5 + Math.cos(a) * q) * T - cam.x, (e.y + 0.5 + Math.sin(a) * q) * T - cam.y); g.stroke(); });
+      } else if (e.e === 'herd') { // pale beasts run through the whole view
+        shake = Math.max(shake, 8); const kinds = Object.keys(COMPANIONS);
+        for (let i = 0; i < 9; i++) { const spr = petSprite(kinds[i % kinds.length]), y = e.y - 4 + i, off = (i * 37) % 5 * 0.5; add(i % 3 * 40, 620, k => { g.globalAlpha = 0.6 * Math.sin(k * 3.14); g.drawImage(spr, snapPx((e.x - 6 - off + k * 13) * T - cam.x), snapPx((y + 0.1 - Math.abs(Math.sin(k * 16 + i)) * 0.25) * T - cam.y), T, T); }); }
+        d += 230;
+      } else if (e.e === 'arrow') add(d, 200, k => { const q = Math.min(1, k * 1.6), Y = (e.y + 0.5 - (1 - q) * 3) * T - cam.y, X = (e.x + 0.5 + (1 - q) * 0.5) * T - cam.x; g.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; g.strokeStyle = '#d9ef9f'; g.lineWidth = px * 1.5; g.beginPath(); g.moveTo(X + T * 0.1, Y - T * 0.65); g.lineTo(X, Y); g.stroke(); });
+      else if (e.e === 'star') { // falls from the upper right
+        const at = d; d += 190; setTimeout(() => play('star'), at); shake = Math.max(shake, 7);
+        add(at, 190, k => { const X = (e.x + 0.5 + (1 - k) * 3) * T - cam.x, Y = (e.y + 0.5 - (1 - k) * 6) * T - cam.y; g.globalAlpha = 0.9; g.strokeStyle = GOLD; g.lineWidth = px * 5; g.beginPath(); g.moveTo(X + T * 0.8, Y - T * 1.6); g.lineTo(X, Y); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(X, Y, T * 0.28, 0, 7); g.fill(); });
+        burst(e.x, e.y, [GOLD, '#ff8a3d', '#fff'], 34, d, 1.9);
+      } else if (e.e === 'clash') { d += 50; burst(e.x, e.y, ['#fff', '#c9b59f'], 14, d, 1); shake = Math.max(shake, 5); setTimeout(() => play('kick'), d);
+      } else if (e.e === 'echo') { float('Echo', h.x, h.y + 0.5, '#d79ac9', 120, 0.9);
       } else if (e.e === 'streak') { streak = e.n;
       } else if (e.e === 'pop') { d += 40; burst(e.x, e.y, ['#f3e6d0', '#d8433f', '#a86a9a'], 20, d, 1.4); setTimeout(() => play('pop'), d);
       } else if (e.e === 'shatter') { d += 40; burst(e.x, e.y, ['#86d0ff', '#fff', '#3a7cab'], 24, d, 1.5); setTimeout(() => play('frost'), d);
@@ -152,7 +167,7 @@ export function createView(cv) {
         float(e.n + (e.crit ? '!' : ''), e.x + (volley && !e.tick ? (volley % 2 ? 0.45 : -0.45) : 0), e.y - (e.tick ? 0 : volley * 0.32), e.res ? '#a99aa8' : c, d, e.tick ? 0.8 : e.crit || e.weak ? 1.35 : 1);
         burst(e.x, e.y, [c, TINT[e.type].dark, '#fff'], e.weak ? 12 : 6, d, 0.7);
         if (e.crit) { play('crit'); shake = Math.max(shake, 3); }
-      } else if (e.e === 'arc') bolt(e.x0, e.y0, e.x, e.y, TYPE.storm.color, d);
+      } else if (e.e === 'arc') bolt(e.x0, e.y0, e.x, e.y, e.gold ? GOLD : TYPE.storm.color, d);
       else if (e.e === 'freeze') burst(e.x, e.y, ['#86d0ff', '#fff'], 14, d, 0.9);
       else if (e.e === 'die') {
         const spr = S.creature(e.k), p = P || { x: e.x, y: e.y }; play('die');
@@ -179,7 +194,7 @@ export function createView(cv) {
       else if (e.e === 'blast') { tilesFx(e.cells, FOES[e.k].boss ? '#ff6a62' : '#ffb09a', d, 260); if (FOES[e.k].boss) shake = Math.max(shake, 5); }
       else if (e.e === 'shift') { float(TYPE[e.type].name + '!', e.x, e.y - 0.8, TYPE[e.type].color, d, 1); burst(e.x, e.y, [TYPE[e.type].color, '#fff'], 20, d, 1.4); }
       else if (e.e === 'summon') burst(e.x, e.y, ['#a86a9a', '#1a1018'], 24, d, 2);
-      else if (e.e === 'phoenix') { play('level'); burst(h.x, h.y, ['#ff8a3d', '#ffdf4f', '#fff'], 50, d, 2.4); float('Second Dawn', h.x, h.y - 0.6, '#ffdf4f', d, 1.2); }
+      else if (e.e === 'phoenix') { play('level'); burst(h.x, h.y, ['#ff8a3d', '#ffdf4f', '#fff'], 50, d, 2.4); float(e.text || 'Second Dawn', h.x, h.y - 0.6, '#ffdf4f', d, 1.2); }
       else if (e.e === 'stairs') play('stairs');
       else if (e.e === 'chest' || e.e === 'shrine') { play('stone'); burst(h.x, h.y, ['#ffdf4f', '#fff'], 16, d); }
       else if (e.e === 'dead') { play('dead'); shake = 10; }
@@ -235,7 +250,7 @@ export function createView(cv) {
     requestAnimationFrame(frame);
     const dt = Math.min(50, t - last); last = t; now = performance.now();
     if (!run || !run.map || cv.offsetParent === null) return;
-    const b = BIOMES[Math.floor((run.floor - 1) / 3)], h = run.hero, ease = 1 - Math.pow(0.000001, dt / 330);
+    const b = G.biome(run), h = run.hero, ease = 1 - Math.pow(0.000001, dt / 330);
     hero.x += (h.x - hero.x) * ease; hero.y += (h.y - hero.y) * ease; hero.lx *= 1 - ease; hero.ly *= 1 - ease;
     if (Math.abs(h.x - hero.x) > 0.3) hero.lean = Math.sign(h.x - hero.x);
     const goal = camGoal(); cam.x += (goal.x - cam.x) * ease * 0.7; cam.y += (goal.y - cam.y) * ease * 0.7;

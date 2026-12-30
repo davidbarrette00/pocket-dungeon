@@ -1,12 +1,13 @@
 // A simple player used by the tests and the balance report.
-import { TYPES, FOES, CLASSES, SANCTUM, sanctumCost } from '../js/data.js';
+import { TYPES, FOES, SANCTUM, sanctumCost } from '../js/data.js';
 import * as G from '../js/engine.js';
 const I = (x, y) => y * G.W + x;
-export function playRun(profile, seed, tier = 0, maxTurns = 3000, pal = null, careful = true, cls = 'warrior') {
+export function playRun(profile, seed, tier = 0, maxTurns = 3000, pal = null, careful = true, cls = 'warrior', endless = false) {
   const run = G.newRun(profile, seed, tier, profile.friends?.[seed % (profile.friends.length || 1)], cls);
   if (pal) { run.pet = { k: pal, lvl: 1, extra: 0, hp: 9, x: -9, y: -9, cd: 0 }; run.floor = 0; G.nextFloor(run); }
   let n = 0;
-  while (run.phase !== 'dead' && run.phase !== 'won' && n++ < maxTurns) {
+  while (run.phase !== 'dead' && (run.phase !== 'won' || (endless && (G.bank(profile, run), G.descend(run)))) && n++ < maxTurns) {
+    G.claimFeats(profile, run);
     if (run.queue.length) {
       const q = run.queue[0];
       if (q.kind === 'loot') { const o = run.slots[q.weapon.type]; G.choose(run, !o || G.power(q.weapon) > G.power(o) ? 0 : 1); }
@@ -45,9 +46,9 @@ export function decide(run) {
     if ((hits.length > 1 || hits.some(f => FOES[f.k].boss || f.elite)) && !(id === 'acid' && hits.some(f => f.acid))) return item(id, at);
   }
   if (has('smoke') >= 0 && near.length > 1 && h.hp < h.mhp * 0.5) return item('smoke');
-  if (G.canSkill(run) && near.length) { // when it helps: a crowd, a big foe, or trouble
-    const beside = near.some(f => Math.abs(f.x - h.x) + Math.abs(f.y - h.y) === 1), n = G.skillFoes(run)?.length ?? near.length, id = CLASSES[run.cls].skill.id;
-    if ((n > 1 || big || h.hp < h.mhp * 0.5) && (id !== 'rampage' || beside) && !run.hidden) return { t: 'skill' };
+  for (const which of [1, 0]) if (G.canSkill(run, which) && near.length) { // when it helps: a crowd, a big foe, or trouble
+    const beside = near.some(f => Math.abs(f.x - h.x) + Math.abs(f.y - h.y) === 1), n = G.skillFoes(run, which)?.length ?? near.length, id = G.skillOf(run, which).id;
+    if ((n > 1 + which || big || h.hp < h.mhp * 0.5) && (id !== 'rampage' || beside) && !run.hidden) return { t: 'skill', n: which };
   }
   const best = G.DIRS.map(([dx, dy]) => ({ dx, dy, s: G.plan(run, dx, dy)?.score || 0 })).sort((a, b) => b.s - a.s)[0];
   if (best.s) return { t: 'move', dx: best.dx, dy: best.dy };
@@ -59,7 +60,8 @@ export function decide(run) {
   const edge = [];
   for (let y = 0; y < G.H; y++) for (let x = 0; x < G.W; x++) if (G.open(run, x, y) && G.isSeen(run, x, y) && !G.barrelAt(run, x, y) && !G.spikesAt(run, x, y) && !(x === h.x && y === h.y) && G.DIRS.some(([dx, dy]) => !G.isSeen(run, x + dx, y + dy))) edge.push({ x, y });
   for (const e of edge.sort(by)) { const m = go(e); if (m) return m; }
-  return go(run.props.find(p => p.kind === 'stairs')) || { t: 'wait' };
+  const boxed = G.DIRS.find(([dx, dy]) => G.barrelAt(run, h.x + dx, h.y + dy)); // barrels in the way: kick one
+  return go(run.props.find(p => p.kind === 'stairs')) || (boxed ? { t: 'move', dx: boxed[0], dy: boxed[1] } : { t: 'wait' });
 }
 export function spend(p) {
   for (;;) {

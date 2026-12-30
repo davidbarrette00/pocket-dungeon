@@ -1,5 +1,5 @@
 // Raise RELEASE with every push that goes live, and say in NEWS what a player will notice.
-export const RELEASE = 10;
+export const RELEASE = 11;
 // [release, icon, text]: shown once after an update, only what is new since the last one played
 export const NEWS = [
   [3, 'sword', 'The hero now strikes with the best weapon for each foe. There is no need to switch by hand.'],
@@ -18,4 +18,8 @@ export const NEWS = [
   [10, 'meteor', 'One mark is enough to leap at a foe now, and landing hurts everyone around. Foes come in packs, so jump right in.'],
   [10, 'skull', 'Kill streaks. Quick kills raise your damage, and every third one heals you and charges your skill.'],
   [10, 'shroom', '18 floors instead of 12. Two new places, seven new foes and two new bosses.'],
+  [11, 'comet', 'Hero mastery. Every run makes the hero you play stronger for good, up to level 10. At level 3 they learn a second skill, such as Skyfall or Knife Dance.'],
+  [11, 'trophy', 'Feats. 16 goals that pay moonstones, and eight of them put a new power on the altars.'],
+  [11, 'crown', 'The dungeon goes on. Break the Hollow on floor 18, then see how deep the same run can take you.'],
+  [11, 'eye', 'New upgrades. Trade a choice for new ones, keep streaks alive longer, and pick from more powers.'],
 ];

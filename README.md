@@ -1,6 +1,6 @@
 # Pocket Dungeon
 
-A one-thumb roguelike for your phone. Twelve floors, four bosses, four damage types, and moonstones that make every run stronger.
+A one-thumb roguelike for your phone. Eighteen floors, six bosses, six heroes, four damage types, and moonstones that make every run stronger.
 
 **Play:** https://davidbarrette00.github.io/pocket-dungeon/
 
@@ -19,7 +19,9 @@ After the first visit it works offline. Progress is saved on that phone only.
 - Hits from range *mark* a foe, up to twice, and the next close strike uses the marks for far more damage. A marked foe can be leapt at from three tiles away, and the landing hurts everyone around. Two marks also knock it back. Wands and javelins are weaker up close.
 - The bag has three slots, each holding up to three of one item: potions, bandages, bombs, acid, smoke and blink stones.
 - Kills in quick succession make a *streak*: more damage for each, and every third heals, charges the skill and drops gold.
-- Altars grant *powers*, big abilities for that run only. One waits on the first floor and one after every boss.
+- Altars grant *powers*, big abilities for that run only. One waits on the first floor and one after every boss. Eight of the 32 join once their *feat* is done, a goal listed in the main menu.
+- Each hero has *mastery*, which grows with every run and lasts: more health and damage, a second skill at level 3, and more gifts at 5, 7 and 10.
+- After the last boss the same run can go on for as long as it lasts, a little steeper every floor.
 - Swipe into a barrel to kick it: it rolls until it hits something and blows up. Wands and javelins can set one off from afar. Foes knocked onto spikes are hurt.
 - After each floor you choose between two paths, and each next floor has a twist: a moon vault, a powder store, a pitch dark hall and more.
 - Cages hold companions: a wolf, drake, owl, fox or moss golem that fights beside you on its own. Tap its picture to switch between *attack* and *defend*, where it stays clear of foes and takes half damage. A companion that dies is gone for good.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPES, FOES, SANCTUM, SHAPES, FLOORS, FLOW, COMPANIONS, CLASSES, BOONS, TWISTS, TRAPS, POWERS } from '../js/data.js';
+import { TYPES, FOES, SANCTUM, SHAPES, FLOORS, FLOW, COMPANIONS, CLASSES, BOONS, TWISTS, TRAPS, POWERS, FEATS } from '../js/data.js';
 import * as G from '../js/engine.js';
 import { playRun, spend } from '../tools/bot.mjs';
 
@@ -358,4 +358,55 @@ test('every run starts with an altar in the first room, offers three powers it c
 test('older saves keep loading: runs gain powers, heroes who cleared 12 floors keep their star', () => {
   const r = fresh(4); delete r.powers; delete r.streak; delete r.streakT; G.upgradeRun(r); G.act(r, { t: 'wait' }); assert.deepEqual(r.powers, []);
   const p = G.upgradeProfile({ ...G.newProfile(), deep: undefined, heroes: { warrior: 13, mage: 11 } }); assert.deepEqual(p.heroes, { warrior: FLOORS + 1, mage: 11 }); assert.deepEqual(G.upgradeProfile(p).heroes, p.heroes);
+});
+// ---------- mastery, second skills, feats and the endless descent ----------
+const master = (cls, foe = {}, n = 3) => { const r = as(cls, { x: 8, ...foe }); r.mastery = n; r.charge2 = G.skillNeed(r, 1); return r; };
+const second = r => G.act(r, { t: 'skill', n: 1 });
+test('mastery grows with every run, is counted once, and brings its gifts', () => {
+  const p = G.newProfile(), run = G.newRun(p, 1, 0, null, 'mage'); assert.ok(!G.hasSecond(run)); run.floor = 9; G.giveUp(run); G.bank(p, run); G.bank(p, run);
+  assert.equal(p.mastery.mage, 9 + 2 * 2); assert.equal(G.mastery(p, 'mage').lvl, 2); assert.equal(G.mastery(p, 'rogue').lvl, 1); assert.equal(G.startHealth(p, 'mage'), 37);
+  p.mastery.mage = 24; const r = G.newRun(p, 1, 0, null, 'mage'); assert.ok(G.hasSecond(r) && G.skillReady(r, 1)); assert.ok(G.stats(r).might > 1.03);
+  p.mastery.mage = 9999; const top = G.newRun(p, 1, 0, null, 'mage'); assert.equal(top.mastery, 10); assert.equal(Object.keys(top.boons).filter(b => BOONS[b].cls === 'mage').length, 1); assert.ok(G.skillNeed(top) < CLASSES.mage.skill.need);
+  top.foes = []; const a = top.props.find(p => p.kind === 'altar'); top.props = [a]; const [dx, dy] = G.DIRS.find(([x, y]) => G.open(top, a.x + x, a.y + y)); Object.assign(top.hero, { x: a.x + dx, y: a.y + dy }); G.act(top, { t: 'move', dx: -dx, dy: -dy });
+  assert.equal(top.queue.filter(q => q.kind === 'power').length, 2);
+});
+test('second skills need mastery 3 and a crowd in sight, and charge apart from the first', () => {
+  const r = master('warrior'); r.mastery = 2; assert.ok(!G.canSkill(r, 1)); r.mastery = 3; assert.ok(G.canSkill(r, 1)); r.foes = []; assert.ok(!G.canSkill(r, 1));
+  const c = master('warrior', { x: 6 }); c.charge = c.charge2 = 0; hitRight(c); assert.equal(c.charge, 1); assert.equal(c.charge2, 1);
+  const s = master('warrior'); extra(s, [8, 6], [8, 4], [3, 9]); const first = s.charge; second(s); assert.ok(Math.max(Math.abs(s.hero.x - 8), Math.abs(s.hero.y - 5)) <= 2); assert.equal(s.charge2, 0); assert.equal(s.charge, first);
+  assert.deepEqual(s.foes.map(f => f.hp < 400), [true, true, true, false]); assert.ok(!s.foes.some(f => f.x === s.hero.x && f.y === s.hero.y));
+});
+test('Arrow Storm, Deep Freeze, Knife Dance, Stampede and Blood Call', () => {
+  const h = master('ranger', { ice: 0 }); second(h); let hp = 400; for (let i = 0; i < 3; i++) { assert.ok(h.foes[0].hp < hp, `volley ${i}`); hp = h.foes[0].hp; G.act(h, { t: 'wait' }); } for (let i = 0; i < 3; i++) G.act(h, { t: 'wait' }); hp = h.foes[0].hp; G.act(h, { t: 'wait' }); assert.equal(h.foes[0].hp, hp);
+  const f = master('mage', { x: 6, ice: 0, dmg: 50 }); const was = f.hero.hp; second(f); G.act(f, { t: 'wait' }); G.act(f, { t: 'wait' }); assert.equal(f.hero.hp, was);
+  const d = master('rogue', { ice: 0, dmg: 50, x: 6 }); extra(d, [8, 5], [5, 8]); const ev = second(d); assert.equal(ev.filter(e => e.e === 'dart').length, 7); assert.ok(d.foes.every(f => f.hp < 400 && !f.cut)); assert.equal(d.hero.hp, 500);
+  const t = master('tamer', { x: 7 }); second(t); assert.ok(t.foes[0].hp < 400 && t.foes[0].x > 7);
+  const b = master('berserker', { x: 9 }); extra(b, [5, 9]); b.hero.hp = 100; second(b); assert.ok(b.foes.every(f => f.hp < 400 && Math.abs(f.x - 5) < 2 && Math.abs(f.y - 5) < 2)); assert.equal(b.hero.hp, 160);
+});
+test('feats are paid once, add up over runs, and open their power', () => {
+  const p = G.newProfile(), r = crowd('warrior', { hp: 1, mhp: 100 }, [7, 5], [8, 5], [9, 5]); r.tally = {}; wield(r, 'blast'); hitRight(r); assert.equal(r.kills, 4);
+  assert.ok(!Object.keys(POWERS).filter(k => POWERS[k].feat).some(k => G.rollPowers(r, 99).includes(k)));
+  const done = G.claimFeats(p, r); assert.deepEqual(done.map(f => f.id), ['crowd']); assert.equal(p.stones, 3); assert.ok(G.rollPowers(r, 99).includes('crowd')); assert.deepEqual(G.claimFeats(p, r), []); assert.equal(p.tally.kills, 4);
+  assert.ok(G.newRun(p, 2).known.includes('crowd')); for (const f of FEATS) { assert.ok(!f.power || POWERS[f.power].feat === f.id, f.id); assert.equal(typeof G.featCount(p, f), 'number'); }
+  assert.ok(Object.values(POWERS).every(w => !w.feat || FEATS.some(f => f.id === w.feat)));
+});
+test('powers from feats', () => {
+  const a = wield(ranger({ x: 8, mark: 1, ...still }), 'after'); extra(a, [4, 5], [2, 9]); swipe(a); assert.deepEqual(a.foes.map(f => f.hp < 400), [true, true, false]);
+  const l = wield(as('warrior', { ice: 0, dmg: 9999 }), 'last'); while (l.hero.hp === 500) G.act(l, { t: 'wait' }); assert.equal(l.phase, 'play'); assert.equal(l.hero.hp, 167); assert.ok(l.foes[0].hp < 400); for (let i = 0; i < 40 && l.phase === 'play'; i++) G.act(l, { t: 'wait' }); assert.equal(l.phase, 'dead', 'only once every three floors');
+  const o = wield(crowd('warrior', { hp: 1 }, [7, 5]), 'overkill'); hitRight(o); assert.equal(o.foes.length, 0);
+  const e = wield(as('warrior'), 'echo'); skill(e); assert.equal(e.charge < G.skillNeed(e), true); e.charge = G.skillNeed(e); e.foes[0].x = 6; e.foes[0].y = 5; skill(e); assert.ok(G.skillReady(e), 'every other one is free');
+  const c = wield(as('warrior'), 'crowd'), m = G.stats(c).might; extra(c, [4, 4], [4, 6]); assert.ok(Math.abs(G.stats(c).might - m - 0.16) < 1e-9);
+  const p = wield(as('warrior', { x: 6 }), 'pinball'); extra(p, [7, 5]); skill(p); assert.ok(p.foes[1].hp < 400);
+  const s = wield(as('warrior', { hp: 1 }), 'star'); s.stars = 7; extra(s, [8, 5], [8, 6]); s.foes[1].hp = s.foes[2].hp = 400; hitRight(s); assert.ok(s.foes.every(f => f.hp < 400));
+});
+test('a won run can go on, is counted once, and gets steeper', () => {
+  const p = G.newProfile(), r = as('warrior', { k: 'hollow', hp: 1 }); r.floor = FLOORS; r.met = []; hitRight(r); assert.equal(r.phase, 'won'); G.bank(p, r); assert.deepEqual([p.wins, p.runs, p.tier], [1, 1, 1]); const k = p.kills, pts = p.mastery.warrior, purse = p.stones;
+  const s = G.upgradeRun(JSON.parse(JSON.stringify(r))); assert.ok(G.descend(s)); assert.ok(!G.descend(s)); assert.equal(s.phase, 'play'); assert.ok(s.props.some(o => o.kind === 'stairs')); for (let i = 0; i < 9; i++) G.nextFloor(s);
+  assert.equal(s.floor, FLOORS + 9); assert.ok(G.biome(s).name); s.stones += 5; s.kills += 7; G.giveUp(s); G.bank(p, s);
+  assert.deepEqual([p.wins, p.runs, p.kills, p.best, p.stones], [1, 1, k + 7, FLOORS + 9, purse + 5]); assert.equal(p.mastery.warrior, G.masteryPoints(FLOORS + 9)); assert.ok(p.mastery.warrior > pts);
+});
+test('Second Look trades the choices, and older profiles get a head start', () => {
+  const r = fresh(8); r.queue = [{ kind: 'power', opts: G.rollPowers(r, 3) }]; assert.ok(!G.reroll(r)); r.omens = 1; const was = [...r.queue[0].opts]; assert.ok(G.reroll(r)); assert.equal(r.omens, 0); assert.equal(r.queue[0].opts.length, 3); assert.ok(!r.queue[0].opts.some(o => was.includes(o)));
+  const old = G.newProfile(); delete old.mastery; delete old.tally; delete old.feats; Object.assign(old, { heroes: { warrior: 10 }, kills: 300, best: 10 }); G.upgradeProfile(old); assert.equal(old.mastery.warrior, 16); assert.equal(old.tally.kills, 300); assert.deepEqual(old.feats, {});
+  const run = fresh(3); for (const k of ['mastery', 'charge2', 'known', 'omens', 'rites', 'fury', 'tally']) delete run[k]; G.upgradeRun(run); G.act(run, { t: 'wait' }); assert.ok(!G.canSkill(run, 1)); assert.deepEqual(G.claimFeats(old, run), []);
 });

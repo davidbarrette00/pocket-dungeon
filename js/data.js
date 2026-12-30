@@ -187,22 +187,67 @@ export const POWERS = {
   whirl: { name: 'Whirling Steel', icon: 'whirl', desc: 'Your close strikes also hit everyone around you for 40% damage' },
   overload: { name: 'Overload', icon: 'nova', desc: 'A Surge also hits every foe within 2 tiles' },
   legion: { name: 'Pack Fury', icon: 'paw', desc: 'Your companion acts twice each turn', needs: 'pet' },
+  // these join the altars once their feat is done
+  crowd: { name: 'Crowd Fighter', icon: 'fist', desc: '+8% damage for each foe within 3 tiles, up to 48%', feat: 'crowd' },
+  after: { name: 'Afterimage', icon: 'ghost', desc: 'Your leaps also hit everyone around the spot you left', feat: 'leaps' },
+  star: { name: 'Falling Star', icon: 'comet', desc: 'Every eighth kill calls a star down on the thickest crowd', feat: 'streak' },
+  last: { name: 'Last Stand', icon: 'sun', desc: 'Once every 3 floors, a killing blow leaves you at a third of your health and blasts everyone near', feat: 'clean' },
+  pinball: { name: 'Pinball', icon: 'ball', desc: 'Foes you knock into others hurt them both badly', feat: 'spikes' },
+  slayer: { name: 'Giant Slayer', icon: 'crown', desc: '+35% damage to elites and bosses', feat: 'elites' },
+  echo: { name: 'Echo', icon: 'echo', desc: 'Every other skill you use costs no charge', feat: 'win' },
+  overkill: { name: 'Overkill', icon: 'burst', desc: 'Damage beyond what a foe had left jumps to the closest one', feat: 'massacre' },
 };
+
+// Feats. how: 'sum' adds up over all runs, 'most' keeps the best, of: read from the profile
+export const FEATS = [
+  { id: 'crowd', key: 'turn', n: 4, name: 'Crowd Pleaser', desc: 'Kill 4 foes in one turn', stones: 3, power: 'crowd' },
+  { id: 'leaps', key: 'leaps', n: 40, how: 'sum', name: 'Frequent Flyer', desc: 'Leap at 40 foes', stones: 3, power: 'after' },
+  { id: 'streak', key: 'streak', n: 12, name: 'Unstoppable', desc: 'Reach a streak of 12 kills', stones: 4, power: 'star' },
+  { id: 'spikes', key: 'spikes', n: 10, how: 'sum', name: 'Pincushion', desc: 'Send 10 foes onto spikes', stones: 4, power: 'pinball' },
+  { id: 'elites', key: 'elites', n: 20, how: 'sum', name: 'Trophy Hunter', desc: 'Beat 20 elites', stones: 5, power: 'slayer' },
+  { id: 'clean', key: 'clean', n: 1, name: 'Untouched', desc: 'Beat a boss without being hurt on its floor', stones: 5, power: 'last' },
+  { id: 'massacre', key: 'turn', n: 8, name: 'Massacre', desc: 'Kill 8 foes in one turn', stones: 6, power: 'overkill' },
+  { id: 'win', of: p => p.wins, n: 1, name: 'Daybreak', desc: 'Break the Hollow on floor 18', stones: 10, power: 'echo' },
+  { id: 'barrel', key: 'barrel', n: 4, name: 'Short Fuse', desc: 'Catch 4 foes in one barrel blast', stones: 4 },
+  { id: 'forge', key: 'plus', n: 5, name: 'Master Smith', desc: 'Forge a weapon to +5', stones: 4 },
+  { id: 'friend', key: 'pet', n: 9, name: 'Old Friends', desc: 'Raise a companion to level 9', stones: 5 },
+  { id: 'hoard', key: 'powers', n: 7, name: 'Overflowing', desc: 'Hold 7 powers in one run', stones: 6 },
+  { id: 'kills', key: 'kills', n: 1000, how: 'sum', name: 'Thousand Cuts', desc: 'Kill 1000 foes', stones: 10 },
+  { id: 'veteran', of: p => Math.max(...Object.keys(CLASSES).map(k => masteryOf(p.mastery?.[k] || 0).lvl)), n: 6, name: 'Veteran', desc: 'Reach mastery 6 with a hero', stones: 8 },
+  { id: 'band', of: p => Object.keys(CLASSES).filter(k => (p.heroes?.[k] || 0) >= 7).length, n: 6, name: 'Band of Six', desc: 'Reach floor 7 with all six heroes', stones: 12 },
+  { id: 'abyss', key: 'floor', n: 24, name: 'Into the Dark', desc: 'Reach floor 24', stones: 12 },
+];
+// Mastery: a hero earns a point per floor and two more per boss, and keeps them for good.
+export const MASTERY = {
+  top: 10, need: l => 6 + 4 * l, health: 2, dmg: 0.02, haste: 0.15,
+  gifts: { 3: 'a second skill', 5: 'a hero upgrade at the start of every run', 7: 'both skills charge 15% faster', 10: 'two powers from the first altar' },
+};
+export function masteryOf(points) {
+  let lvl = 1, have = points;
+  while (lvl < MASTERY.top && have >= MASTERY.need(lvl)) { have -= MASTERY.need(lvl); lvl++; }
+  return { lvl, have: lvl < MASTERY.top ? have : 0, need: lvl < MASTERY.top ? MASTERY.need(lvl) : 0 };
+}
 
 // Heroes. hp is added to HERO_HP, start is the weapon shape per slot, need: strikes and kills to charge the skill
 export const CLASSES = {
   warrior: { name: 'Warrior', sprite: 'hero', color: '#ff8a7a', hp: 0, guard: 2, start: { steel: 'sword' }, perk: '+2 guard, so every hit hurts less',
-    skill: { id: 'slam', name: 'Slam', icon: 'shield', need: 17, desc: 'Hit everyone beside you, throw them back, and block all damage until your next turn' } },
+    skill: { id: 'slam', name: 'Slam', icon: 'shield', need: 17, desc: 'Hit everyone beside you, throw them back, and block all damage until your next turn' },
+    second: { id: 'skyfall', name: 'Skyfall', icon: 'comet', need: 26, desc: 'Jump into the thickest crowd in sight. Hit and stun everyone within 2 tiles of where you land' } },
   ranger: { name: 'Ranger', sprite: 'ranger', color: '#b6e06a', hp: 0, start: { steel: 'dagger', storm: 'spear' }, perk: 'Your first shot at an unhurt foe marks it twice',
-    skill: { id: 'volley', name: 'Volley', icon: 'arrows', need: 11, desc: 'Shoot every foe in sight, marking each one' } },
+    skill: { id: 'volley', name: 'Volley', icon: 'arrows', need: 11, desc: 'Shoot every foe in sight, marking each one' },
+    second: { id: 'hail', name: 'Arrow Storm', icon: 'hail', need: 26, desc: 'For 4 turns arrows rain on every foe in sight while you do as you please' } },
   mage: { name: 'Mage', sprite: 'mage', color: '#86d0ff', hp: -5, start: { steel: 'dagger', fire: 'wand', frost: 'wand' }, perk: '+25% Fire, Frost and Storm damage',
-    skill: { id: 'nova', name: 'Nova', icon: 'nova', need: 13, desc: 'Every element you carry bursts out 2 tiles around you' } },
+    skill: { id: 'nova', name: 'Nova', icon: 'nova', need: 13, desc: 'Every element you carry bursts out 2 tiles around you' },
+    second: { id: 'freeze', name: 'Deep Freeze', icon: 'flake', need: 26, desc: 'Freeze every foe in sight for 3 turns. Bosses thaw after 1' } },
   rogue: { name: 'Rogue', sprite: 'rogue', color: '#d79ac9', hp: -6, dodge: 0.1, crit: 0.1, start: { steel: 'dagger', fire: 'sword' }, perk: '+10% dodge and +10% crit chance', unlock: { stat: 'best', n: 4, text: 'Reach floor 4' },
-    skill: { id: 'vanish', name: 'Vanish', icon: 'mask', need: 14, desc: 'Foes lose sight of you for 3 turns. Your first strike from hiding deals triple damage' } },
+    skill: { id: 'vanish', name: 'Vanish', icon: 'mask', need: 14, desc: 'Foes lose sight of you for 3 turns. Your first strike from hiding deals triple damage' },
+    second: { id: 'dance', name: 'Knife Dance', icon: 'blades', need: 26, desc: 'Dart through the foes in sight for 7 strikes, too fast to be hit until your next turn' } },
   tamer: { name: 'Beastmaster', sprite: 'tamer', color: '#e8d2ae', hp: 0, kin: 0.3, start: { steel: 'spear' }, perk: 'Starts with a companion. Companions have 30% more health and damage', unlock: { stat: 'rescued', n: 2, text: 'Rescue 2 companions' },
-    skill: { id: 'howl', name: 'Howl', icon: 'paw', need: 12, desc: 'Your companion regains half its health and acts twice for 4 turns. Foes nearby lose a turn' } },
+    skill: { id: 'howl', name: 'Howl', icon: 'paw', need: 12, desc: 'Your companion regains half its health and acts twice for 4 turns. Foes nearby lose a turn' },
+    second: { id: 'stampede', name: 'Stampede', icon: 'hoof', need: 26, desc: 'A spirit herd tramples every foe in sight and throws them back' } },
   berserker: { name: 'Berserker', sprite: 'berserker', color: '#ff9a4d', hp: -6, start: { steel: 'axe' }, rage: 0.3, perk: 'Up to +30% damage as your health drops', unlock: { stat: 'best', n: 7, text: 'Reach floor 7' },
-    skill: { id: 'rampage', name: 'Rampage', icon: 'rage', need: 20, desc: 'Your next 3 strikes take no time at all, so foes cannot answer' } },
+    skill: { id: 'rampage', name: 'Rampage', icon: 'rage', need: 20, desc: 'Your next 3 strikes take no time at all, so foes cannot answer' },
+    second: { id: 'dare', name: 'Blood Call', icon: 'roar', need: 26, desc: 'Drag every foe in sight to you, hit all beside you, and heal 6% for each one dragged' } },
 };
 
 // Attribute upgrades found during a run
@@ -240,8 +285,8 @@ export const BOONS = {
 
 // Permanent upgrades bought with moonstones. They count at once, also in a run that is under way
 export const SANCTUM = [
-  { id: 'vigor', name: 'Vigor', desc: '+5 max health', max: 8, base: 2, step: 1 },
-  { id: 'wrath', name: 'Wrath', desc: '+6% damage', max: 8, base: 3, step: 2 },
+  { id: 'vigor', name: 'Vigor', desc: '+5 max health', max: 12, base: 2, step: 1 },
+  { id: 'wrath', name: 'Wrath', desc: '+6% damage', max: 12, base: 3, step: 2 },
   { id: 'ward', name: 'Ward', desc: '+1 guard, so every hit hurts less', max: 5, base: 3, step: 2 },
   { id: 'arsenal', name: 'Arsenal', desc: 'Start with one more weapon slot filled', max: 3, base: 5, step: 5 },
   { id: 'steel', name: 'Steel Rite', desc: '+8% Steel damage', max: 5, base: 2, step: 1, type: 'steel' },
@@ -254,6 +299,9 @@ export const SANCTUM = [
   { id: 'whistle', name: 'Whistle', desc: 'Start each run with a companion you rescued and kept alive', max: 1, base: 8, step: 0 },
   { id: 'kin', name: 'Kinship', desc: '+10% companion health and damage', max: 5, base: 2, step: 1 },
   { id: 'insight', name: 'Insight', desc: 'One more choice at each level up', max: 1, base: 12, step: 0 },
+  { id: 'fury', name: 'Long Fury', desc: 'Kill streaks last 1 turn longer', max: 2, base: 6, step: 6 },
+  { id: 'rites', name: 'Altar Rites', desc: 'One more power to choose from at every altar', max: 2, base: 10, step: 10 },
+  { id: 'omen', name: 'Second Look', desc: 'Once more per run, trade the choices on offer for new ones', max: 3, base: 5, step: 5 },
   { id: 'phoenix', name: 'Second Dawn', desc: 'Once per run, rise again at half health', max: 1, base: 18, step: 0 },
 ];
 export const sanctumCost = (u, lvl) => u.base + u.step * lvl;
