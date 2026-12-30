@@ -10,7 +10,7 @@ export function playRun(profile, seed, tier = 0, maxTurns = 3000, pal = null, ca
     if (run.queue.length) {
       const q = run.queue[0];
       if (q.kind === 'loot') { const o = run.slots[q.weapon.type]; G.choose(run, !o || G.power(q.weapon) > G.power(o) ? 0 : 1); }
-      else G.choose(run, q.kind === 'swap' ? 3 : q.kind === 'friend' && run.pet ? 1 : 0);
+      else G.choose(run, q.kind === 'power' ? seed % q.opts.length : q.kind === 'swap' ? 3 : q.kind === 'friend' && run.pet ? 1 : 0);
       continue;
     }
     if (run.phase === 'camp') {

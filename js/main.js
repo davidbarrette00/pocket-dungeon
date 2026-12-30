@@ -1,4 +1,4 @@
-import { TYPES, TYPE, SHAPES, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, STANCES, CLASSES, TWISTS, MARK, MODES, sanctumCost } from './data.js';
+import { TYPES, TYPE, SHAPES, RARITY, FLOORS, FOES, BOONS, SANCTUM, ITEMS, BAG, COMPANIONS, STANCES, CLASSES, TWISTS, POWERS, STREAK, MARK, MODES, sanctumCost } from './data.js';
 import * as G from './engine.js';
 import * as S from './sprites.js';
 import { createView, drawTitle, petSprite } from './view.js';
@@ -17,7 +17,7 @@ function load() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(KEY)); } catch { /* private mode or damaged save */ }
   d ||= hot?.data;
-  if (d?.profile?.v === 1) profile = { ...profile, ...d.profile };
+  if (d?.profile?.v === 1) profile = G.upgradeProfile({ ...profile, deep: false, ...d.profile });
   if (d?.run?.v === 1) run = G.upgradeRun(d.run);
   if (MODES[d?.mode]) mode = d.mode;
   if (d) seen = d.release || 2; // releases before 6 did not write it down
@@ -121,7 +121,7 @@ $('options').addEventListener('click', e => {
   options();
 });
 function news(since, then) {
-  const pic = k => (k === 'sword' ? sword() : CLASSES[k] ? face(k) : img(COMPANIONS[k] ? petSprite(k) : S.item(k)));
+  const pic = k => (k === 'sword' ? sword() : CLASSES[k] ? face(k) : img(COMPANIONS[k] ? petSprite(k) : FOES[k] ? S.creature(k) : S.item(k)));
   sheet(`<div class="ttl"><h2>What's new</h2><p>Version ${RELEASE}</p></div><ul class="how">${NEWS.filter(n => n[0] > since).slice(-7).map(([, k, t]) => `<li>${pic(k)}<span>${t}</span></li>`).join('')}</ul><button class="main stick" data-a="ok">Got it</button>`, then);
 }
 function help(then) {
@@ -130,7 +130,9 @@ function help(then) {
   sheet(`<h2>How to play</h2><ul class="how">` +
     li(face(run?.cls || myHero()), '<b>Swipe</b> to step or strike. <b>Tap</b> a tile to walk there. Tap yourself to wait. Foes move only when you do.') +
     li(glyph('frost'), 'The mark by a foe is its <b>weakness</b>. You always strike with the best weapon you carry for that foe.') +
-    li(img(S.item('target')), '<b>Shoot first, then close in.</b> A hit from range marks a foe, up to twice. Your next close strike uses the marks for far more damage. With two marks you leap at it and knock it back.') +
+    li(img(S.item('target')), '<b>Shoot first, then leap in.</b> A hit from range marks a foe. Swipe at a marked foe to leap at it, and landing hurts everyone around. A second mark makes the blow far harder.') +
+    li(img(S.item('skull')), 'Kills in quick succession make a <b>streak</b>. It raises your damage, and every third kill heals you, charges your skill and drops gold.') +
+    li(img(S.item('altar')), 'Altars grant <b>powers</b> for this run. There is one on the first floor and after every boss.') +
     li(img(S.item('note')), 'Every strike builds <b>flow</b>, twice as fast on a weakness. When it is full, your next strike is a <b>Surge</b>: all your weapons hit at once.') +
     li(img(S.item(CLASSES[run?.cls || myHero()].skill.icon)), 'Each hero has a <b>skill</b>, the round button on the right. Strikes and kills charge it.') +
     li(img(petSprite('wolf')), 'Open a cage to free a <b>companion</b>. It fights by itself. Tap its picture to switch between <b>attack</b> and <b>defend</b>. If it dies, it is gone for good.') +
@@ -185,6 +187,9 @@ function hud() {
     $('pal').setAttribute('aria-label', `${COMPANIONS[p.k].name}, ${p.hp} health. ${STANCES[run.stance].name}: ${STANCES[run.stance].desc}. Tap to switch`);
     $('pal').innerHTML = `${img(petSprite(p.k))}<span><strong>${STANCES[run.stance].name}</strong><span class="bar"><b style="transform:scaleX(${left})"></b></span></span>${run.stance === 'attack' ? sword() : img(S.item('shield'), 'ic')}`;
   }
+  $('powers').innerHTML = run.powers.map(k => img(S.item(POWERS[k].icon))).join('');
+  $('streak').className = run.streak > 1 ? 'on' : '';
+  $('streak').innerHTML = `<b>${run.streak}</b><span>kill streak<small>+${Math.round(STREAK.dmg * Math.min(STREAK.top, run.streak) * 100)}% damage</small><i>${Array.from({ length: STREAK.turns }, (_, i) => `<u class="${i < run.streakT ? 'on' : ''}"></u>`).join('')}</i></span>`;
   const sk = G.hero(run).skill, on = run.rage || run.hidden || run.howl || 0;
   $('skill').className = G.skillReady(run) ? 'full' : on ? 'busy' : ''; $('skill').style = `--c:${G.hero(run).color};--k:${run.charge / G.skillNeed(run)}`;
   $('skill').innerHTML = `<span>${img(S.item(sk.icon))}</span>${on ? num(on) : ''}`;
@@ -206,9 +211,9 @@ function hud() {
   const f = run.foes.filter(f => f.awake && G.visible(run, f.x, f.y)).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
   const tag = (t, res) => (t ? `<span class="ty${res ? ' res' : ''}" style="--c:${TYPE[t].color}">${glyph(t)}${res ? 'Resists' : 'Weak to'} ${TYPE[t].name}</span>` : '');
   const marked = f => {
-    if (f.mark < MARK.max) return 'Marked. Close strikes hit harder';
+    const n = f.mark < MARK.max ? 'Marked' : 'Marked twice';
     const hit = G.DIRS.map(d => G.plan(run, ...d)).find(p => p?.foes[0] === f);
-    return hit?.leap ? 'Marked twice. Swipe at it to leap in' : Math.abs(f.x - h.x) + Math.abs(f.y - h.y) === 1 ? 'Marked twice. Strike to finish it' : `Marked twice. Leap in from ${MARK.leap} tiles`;
+    return hit?.leap ? `${n}. Swipe at it to leap in` : Math.abs(f.x - h.x) + Math.abs(f.y - h.y) === 1 ? `${n}. Strike ${f.mark < MARK.max ? 'for more damage' : 'to finish it'}` : `${n}. Leap in from ${MARK.leap} tiles`;
   };
   $('foe').innerHTML = f ? `<strong>${f.elite ? 'Elite ' : ''}${FOES[f.k].name}</strong>${num(f.hp)}<div class="bar"><b style="transform:scaleX(${f.hp / f.mhp})"></b></div>${tag(f.weak)}${tag(f.res, true)}${f.mark ? `<span class="mk">${img(S.item('target'))}${marked(f)}</span>` : ''}` : '';
 }
@@ -246,7 +251,7 @@ function doAct(a) {
 function next() {
   if (!run || $('game').hidden) return;
   if (run.phase === 'dead' || run.phase === 'won') return over();
-  if (run.queue.length) return { loot, level, swap, friend }[run.queue[0].kind]();
+  if (run.queue.length) return { loot, level, swap, friend, power }[run.queue[0].kind]();
   if (run.phase === 'camp') return camp();
   closeSheet(); hud();
 }
@@ -257,6 +262,11 @@ function level() {
   sheet(`<div class="ttl"><h2>${q.shrine ? 'A quiet shrine' : `Level ${run.hero.lvl}`}</h2><p>Choose one for the rest of this run.</p></div><div class="opts">` +
     q.opts.map((id, i) => opt(i, icon(id), BOONS[id].name, BOONS[id].desc, run.boons[id] ? `<small>Have ${run.boons[id]}</small>` : BOONS[id].cls || BOONS[id].skill ? face(run.cls, 'own') : '')).join('') + '</div>',
   a => { G.choose(run, +a); play('level'); after(); });
+}
+function power() {
+  const q = run.queue[0];
+  sheet(`<div class="ttl"><h2>Claim a power</h2><p>It stays with you for the whole run.</p></div><div class="opts">${q.opts.map((id, i) => `<button class="opt pow" data-a="${i}"><i>${img(S.item(POWERS[id].icon))}</i><span class="tx"><strong>${POWERS[id].name}</strong><small>${POWERS[id].desc}</small></span></button>`).join('')}</div>`,
+    a => { const id = q.opts[+a]; G.choose(run, +a); play('level'); after(); if ($('sheet').hidden) toast(`<b>${POWERS[id].name}</b>${run.powers.length === 1 ? 'Your first power' : `${run.powers.length} powers`}`); });
 }
 const versus = (w, old) => { const d = old ? G.shownPower(w) - G.shownPower(old) : 0; return d ? num((d > 0 ? '+' : '') + d, d > 0 ? 'up' : 'dn') : ''; };
 function loot() {
@@ -285,7 +295,7 @@ function gear() {
   stopWalk(); setAim(null);
   sheet(`<div class="ttl"><h2>Your gear</h2><p>You strike with whichever weapon suits the foe best.</p></div><div class="sec">${arms()}</div><button class="main" data-a="ok">Close</button>`, () => { closeSheet(); hud(); });
 }
-const arms = () => `<div class="mine">${face(run.cls)}<span class="tx"><strong>${G.hero(run).name}</strong><small>${G.hero(run).perk}. ${G.hero(run).skill.name}: ${G.hero(run).skill.desc.replace(/^./, c => c.toLowerCase())}.</small></span></div>` + (run.pet ? `<div class="mine">${img(petSprite(run.pet.k))}<span class="tx"><strong>${COMPANIONS[run.pet.k].name}</strong><small>${COMPANIONS[run.pet.k].role}. ${petLine(run.pet)}</small></span></div>` : '') + TYPES.filter(t => run.slots[t]).map(t => { const w = run.slots[t]; return `<div class="mine">${wimg(w)}<span class="tx"><strong>${G.weaponName(w)}</strong><small>${[TYPE[t].perk, ...G.weaponTraits(w)].join('. ')}</small></span>${num(G.shownPower(w))}</div>`; }).join('');
+const arms = () => `<div class="mine">${face(run.cls)}<span class="tx"><strong>${G.hero(run).name}</strong><small>${G.hero(run).perk}. ${G.hero(run).skill.name}: ${G.hero(run).skill.desc.replace(/^./, c => c.toLowerCase())}.</small></span></div>` + run.powers.map(k => `<div class="mine pw">${img(S.item(POWERS[k].icon))}<span class="tx"><strong>${POWERS[k].name}</strong><small>${POWERS[k].desc}</small></span></div>`).join('') + (run.pet ? `<div class="mine">${img(petSprite(run.pet.k))}<span class="tx"><strong>${COMPANIONS[run.pet.k].name}</strong><small>${COMPANIONS[run.pet.k].role}. ${petLine(run.pet)}</small></span></div>` : '') + TYPES.filter(t => run.slots[t]).map(t => { const w = run.slots[t]; return `<div class="mine">${wimg(w)}<span class="tx"><strong>${G.weaponName(w)}</strong><small>${[TYPE[t].perk, ...G.weaponTraits(w)].join('. ')}</small></span>${num(G.shownPower(w))}</div>`; }).join('');
 function camp() {
   const c = run.camp, h = run.hero, w = c.offer, poor = n => run.gold < n, top = document.querySelector('#sheet .card')?.scrollTop || 0;
   const forge = t => {

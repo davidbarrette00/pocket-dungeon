@@ -16,8 +16,10 @@ After the first visit it works offline. Progress is saved on that phone only.
 - Pick one of six heroes: Warrior, Ranger, Mage, Rogue, Beastmaster or Berserker. Each has their own weapons, health, strength and *skill*, the round button on the right, which strikes and kills charge. The last three unlock by playing.
 - Swipe to step, swipe at a foe to strike. Foes move only when you do.
 - **Steel** crits, **Fire** burns, **Frost** freezes and cancels attacks, **Storm** arcs. Each has one weapon slot, and the hero always strikes with the best weapon for the foe. The mark by a foe shows its weakness.
-- Hits from range *mark* a foe, up to twice, and the next close strike uses the marks for far more damage. A foe with two marks can be leapt at from three tiles away, and is knocked back. Wands and javelins are weaker up close.
+- Hits from range *mark* a foe, up to twice, and the next close strike uses the marks for far more damage. A marked foe can be leapt at from three tiles away, and the landing hurts everyone around. Two marks also knock it back. Wands and javelins are weaker up close.
 - The bag has three slots, each holding up to three of one item: potions, bandages, bombs, acid, smoke and blink stones.
+- Kills in quick succession make a *streak*: more damage for each, and every third heals, charges the skill and drops gold.
+- Altars grant *powers*, big abilities for that run only. One waits on the first floor and one after every boss.
 - Swipe into a barrel to kick it: it rolls until it hits something and blows up. Wands and javelins can set one off from afar. Foes knocked onto spikes are hurt.
 - After each floor you choose between two paths, and each next floor has a twist: a moon vault, a powder store, a pitch dark hall and more.
 - Cages hold companions: a wolf, drake, owl, fox or moss golem that fights beside you on its own. Tap its picture to switch between *attack* and *defend*, where it stays clear of foes and takes half damage. A companion that dies is gone for good.

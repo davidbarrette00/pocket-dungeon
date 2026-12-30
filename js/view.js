@@ -66,7 +66,7 @@ export function createView(cv) {
   // Events before the 'foes' marker are the player's doing; the rest follow a beat later.
   function events(ev) {
     now = performance.now();
-    let d = 0, volley = 0, booms = 0; const h = run.hero;
+    let d = 0, volley = 0, booms = 0, streak = 0; const h = run.hero;
     for (const e of ev) {
       const P = pos.get(e.id);
       if (e.e === 'foes') { d += 110; volley = 0; }
@@ -95,6 +95,22 @@ export function createView(cv) {
         if (e.id === 'vanish') for (let i = 0; i < 9; i++) add(i * 12, 520, k => { g.globalAlpha = (1 - k) * 0.65; g.fillStyle = i % 2 ? '#64405f' : '#a86a9a'; g.beginPath(); g.arc((e.x + 0.5 + Math.cos(i * 2.4) * k * 1.1) * T - cam.x, (e.y + 0.5 + Math.sin(i * 2.4) * k * 1.1) * T - cam.y, T * 0.32 * (1 - k * 0.5), 0, 7); g.fill(); });
         if (e.id === 'howl') for (let i = 0; i < 3; i++) add(i * 90, 420, k => { g.globalAlpha = (1 - k) * 0.8; g.strokeStyle = c; g.lineWidth = px * 2; g.beginPath(); g.arc((e.x + 0.5) * T - cam.x, (e.y + 0.5) * T - cam.y, T * (0.4 + k * 3), 0, 7); g.stroke(); });
         d += 90;
+      } else if (e.e === 'crash') { // landing in the middle of them
+        d += 50; const X0 = e.x, Y0 = e.y; shake = Math.max(shake, e.r > 1 ? 10 : 7); setTimeout(() => play('crash'), d);
+        add(d, 340, k => { const r = T * (0.3 + (e.r + 0.5) * Math.sqrt(k)); g.strokeStyle = GOLD; g.globalAlpha = 1 - k; g.lineWidth = px * 4 * (1 - k * 0.7); g.beginPath(); g.ellipse((X0 + 0.5) * T - cam.x, (Y0 + 0.75) * T - cam.y, r, r * 0.72, 0, 0, 7); g.stroke(); });
+        burst(e.x, e.y, ['#c9b59f', GOLD, '#fff'], 26, d, 1.4 + e.r * 0.4);
+      } else if (e.e === 'streak') { streak = e.n;
+      } else if (e.e === 'pop') { d += 40; burst(e.x, e.y, ['#f3e6d0', '#d8433f', '#a86a9a'], 20, d, 1.4); setTimeout(() => play('pop'), d);
+      } else if (e.e === 'shatter') { d += 40; burst(e.x, e.y, ['#86d0ff', '#fff', '#3a7cab'], 24, d, 1.5); setTimeout(() => play('frost'), d);
+      } else if (e.e === 'ignite') burst(e.x, e.y, ['#ff8a3d', '#ffdf4f'], 8, d, 0.7);
+      else if (e.e === 'shade') { // the shadow strikes from the other side
+        d += 60; const spr = S.creature(look()), dx = e.x - h.x, dy = e.y - h.y;
+        add(d - 40, 260, k => { const q = 1 - k * 0.5; g.globalAlpha = 0.5 * (1 - k); g.drawImage(spr, snapPx((e.x + dx * q + 0.5) * T - cam.x) - (spr.width * px) / 2, snapPx((e.y + dy * q + 1) * T - cam.y) - spr.height * px, spr.width * px, spr.height * px); });
+      } else if (e.e === 'whirl') { const a0 = Math.random() * 6; add(d, 240, k => { g.globalAlpha = 1 - k; g.strokeStyle = '#f3e6d0'; g.lineWidth = px * 2.5 * (1 - k * 0.6); for (const o of [0, Math.PI]) { g.beginPath(); g.arc((h.x + 0.5) * T - cam.x, (h.y + 0.5) * T - cam.y, T * 1.05, a0 + o + k * 5, a0 + o + k * 5 + 1.5); g.stroke(); } });
+      } else if (e.e === 'drag') { for (let i = 0; i < 3; i++) add(i * 70, 300, k => { g.globalAlpha = k * 0.7; g.strokeStyle = '#a86a9a'; g.lineWidth = px * 2; g.beginPath(); g.arc((e.x + 0.5) * T - cam.x, (e.y + 0.5) * T - cam.y, T * (4.5 * (1 - k) + 0.4), 0, 7); g.stroke(); });
+      } else if (e.e === 'aegis') { play('mark'); burst(h.x, h.y, ['#86d0ff', '#fff'], 14, d, 0.9);
+      } else if (e.e === 'altar') { play('level'); burst(h.x, h.y, ['#d79ac9', '#a86a9a', '#fff'], 34, d, 1.8); shake = Math.max(shake, 4);
+      } else if (e.e === 'free') { if (e.text) float(e.text, h.x, h.y - 0.5, GOLD, d + 120, 1);
       } else if (e.e === 'shot') { d += 60; const c = TYPE[e.type]; bolt(e.x0, e.y0, e.x, e.y, c.color, d); bolt(e.x0, e.y0, e.x, e.y, '#fff', d); setTimeout(() => play(e.type), d);
       } else if (e.e === 'ring') { // one wave per element
         d += 110; const c = TYPE[e.type]; shake = Math.max(shake, 5); setTimeout(() => play(e.type), d);
@@ -168,6 +184,7 @@ export function createView(cv) {
       else if (e.e === 'chest' || e.e === 'shrine') { play('stone'); burst(h.x, h.y, ['#ffdf4f', '#fff'], 16, d); }
       else if (e.e === 'dead') { play('dead'); shake = 10; }
     }
+    if (streak > 1) { float(`${streak} kills`, h.x, h.y - 1.15, GOLD, d + 60, 1.1 + Math.min(0.9, streak * 0.07)); setTimeout(() => play('streak', streak), d + 60); if (streak % 3 === 0) { shake = Math.max(shake, 6); burst(h.x, h.y, [GOLD, '#a5cf5a', '#fff'], 20, d + 60, 1.4); } }
     if (calm) shake = 0;
     for (const f of run.foes) if (!pos.has(f.id)) pos.set(f.id, { x: f.x, y: f.y, flash: -1e9, lx: 0, ly: 0 });
     for (const id of [...pos.keys()]) if (!run.foes.some(f => f.id === id)) pos.delete(id);
@@ -280,6 +297,8 @@ export function createView(cv) {
       sprite(fl > 0 && fl < 110 ? S.flash(look()) : S.creature(look()), X, Y, 1, bob, hero.lean < 0);
       if (w) sprite(S.weapon(w.shape, c.color, c.dark), X + 0.36 * hero.lean, Y - 0.1, 0.7, bob, hero.lean < 0);
       g.globalAlpha = 1;
+      if (G.has(run, 'blades')) for (const o of [0, Math.PI]) { const a = (calm ? 0 : now / 230) + o; g.save(); g.translate((X + 0.5 + Math.cos(a) * 0.95) * T - cam.x, (Y + 0.5 + Math.sin(a) * 0.8) * T - cam.y); g.rotate(a + 2.3); g.globalAlpha = 0.85; const s = S.weapon('dagger', '#bff5e4', '#5fb8a6'); g.drawImage(s, -T * 0.28, -T * 0.28, T * 0.56, T * 0.56); g.restore(); }
+      if (run.aegis) { g.strokeStyle = `rgba(134,208,255,${0.75 + beat * 0.2})`; g.lineWidth = px * 1.5; g.beginPath(); g.arc((X + 0.5) * T - cam.x, (Y + 0.45) * T - cam.y, T * 0.62, 0, 7); g.stroke(); }
       if (run.block > 0) sprite(S.item('shield'), X - 0.3 * hero.lean, Y - 0.02, 0.6, 0);
     };
     const pet = G.livePet(run);

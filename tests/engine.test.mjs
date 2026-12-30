@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPES, FOES, SANCTUM, SHAPES, FLOORS, FLOW, COMPANIONS, CLASSES, BOONS, TWISTS, TRAPS } from '../js/data.js';
+import { TYPES, FOES, SANCTUM, SHAPES, FLOORS, FLOW, COMPANIONS, CLASSES, BOONS, TWISTS, TRAPS, POWERS } from '../js/data.js';
 import * as G from '../js/engine.js';
 import { playRun, spend } from '../tools/bot.mjs';
 
@@ -310,4 +310,52 @@ test('camp offers two different paths, none before a boss, and the floor holds w
     assert.ok(n(made('powder', s), 'barrel') >= 5); assert.ok(n(made('thorns', s), 'spikes') >= 8);
   }
   const old = at(3, 1); delete old.camp.paths; assert.ok(G.campDo(old, 'leave')); assert.equal(old.twist, null);
+});
+// ---------- streaks and powers ----------
+const wield = (r, ...ids) => { for (const id of ids) G.addPower(r, id); return r; };
+const crowd = (cls, foe, ...at) => { const r = as(cls, foe); extra(r, ...at); return r; };
+test('one mark is enough to leap, and landing hurts everyone around but nobody further off', () => {
+  const r = ranger({ x: 8, mark: 1, ...still }); extra(r, [7, 4], [7, 6], [10, 5]); swipe(r); assert.equal(r.hero.x, 7);
+  assert.deepEqual(r.foes.map(f => f.hp < 400), [true, true, true, false]);
+  const q = wield(ranger({ x: 8, mark: 1, ...still }), 'quake'); extra(q, [5, 4], [5, 7]); swipe(q); assert.ok(q.foes.every(f => f.hp < 400));
+  const c = wield(ranger({ x: 8, mark: 1, hp: 1, ...still }), 'chain'), t = c.turn; swipe(c); assert.equal(c.turn, t, 'a leap that kills is free');
+});
+test('kill streaks grow with quick kills, pay every third and run out', () => {
+  const r = crowd('warrior', { hp: 1 }, [5, 4], [4, 5]); r.hero.hp = 100; r.hero.mhp = 200; r.charge = 0; const m = G.stats(r).might;
+  hitRight(r); assert.equal(r.streak, 1); G.act(r, { t: 'move', dx: 0, dy: -1 }); assert.equal(r.streak, 2); assert.ok(G.stats(r).might > m); const hp = r.hero.hp;
+  G.act(r, { t: 'move', dx: -1, dy: 0 }); assert.equal(r.streak, 3); assert.ok(r.hero.hp > hp); assert.equal(r.charge, 3 * 3 + 3);
+  for (let i = 0; i < 3; i++) { assert.equal(r.streak, 3); G.act(r, { t: 'wait' }); } assert.equal(r.streak, 0);
+});
+test('dying foes pass it on: Corpse Blast, Wildfire, Shatter and Puffcaps', () => {
+  const near = (id, more = {}, type) => { const r = wield(crowd('warrior', { hp: 1, mhp: 100, ...more }, [7, 5], [9, 5]), ...(id ? [id] : [])); if (type) { r.slots[type] = { ...r.slots.steel, type, shape: SHAPES[type][0].id }; r.slots.steel = null; } r.foes[1].hp = r.foes[2].hp = 100; hitRight(r); return r.foes; };
+  assert.equal(near()[0].hp, 100); const b = near('blast'); assert.ok(b[0].hp < 100 && b[1].hp === 100); assert.ok(near(null, { k: 'shroom' })[0].hp < 100);
+  assert.ok(near('wildfire', {}, 'fire')[0].burn > 0); assert.ok(near('shatter', {}, 'frost')[0].hp < 100);
+  const chain = wield(crowd('warrior', { hp: 1, mhp: 100 }, [7, 5], [8, 5], [9, 5]), 'blast'); hitRight(chain); assert.equal(chain.foes.length, 0); assert.equal(chain.kills, 4);
+});
+test('powers that add to a strike', () => {
+  const others = (id, foe, at, cls = 'warrior') => { const r = wield(crowd(cls, foe, at), id); if (foe.x > 6) { r.slots.steel = null; r.slots.fire = { type: 'fire', shape: 'wand', rar: 0, ilvl: 1, plus: 0, affixes: [] }; } swipe(r); return 400 - r.foes[1].hp; };
+  assert.ok(others('whirl', { x: 6 }, [4, 5]) > 0); assert.ok(others('split', { x: 8 }, [8, 6]) > 0); assert.equal(others('whirl', { x: 8 }, [4, 5]), 0);
+  const x = wield(as('warrior', { hp: 100, mhp: 1000 }), 'reaper'); hitRight(x); assert.equal(x.foes.length, 0); const boss = wield(as('warrior', { k: 'king', hp: 100, mhp: 1000 }), 'reaper'); hitRight(boss); assert.equal(boss.foes.length, 1);
+  const th = wield(crowd('warrior', {}, [5, 9]), 'thunder'); for (let i = 0; i < 3; i++) hitRight(th); assert.ok(th.foes[1].hp < 400);
+  const dmg = id => { let s = 0; for (let i = 1; i < 60; i++) { const r = as('warrior'); r.rng = i; if (id) wield(r, id); hitRight(r); s += 400 - r.foes[0].hp; } return s; }, base = dmg(); assert.ok(Math.abs(dmg('glass') / base - 1.6) < 0.1); assert.ok(Math.abs(dmg('twin') / base - 1.4) < 0.1);
+  const m = wield(as('warrior', { hp: 1 }), 'momentum'); hitRight(m); const t = m.turn; G.act(m, { t: 'move', dx: 0, dy: 1 }); assert.equal(m.turn, t); G.act(m, { t: 'move', dx: 0, dy: 1 }); assert.equal(m.turn, t + 1);
+});
+test('powers that guard, pull and last', () => {
+  const g = wield(as('warrior', { x: 9 }), 'gravity'); extra(g, [5, 9]); assert.ok(G.canSkill(g)); skill(g); assert.ok(g.foes.every(f => f.hp < 400), 'dragged in, then slammed');
+  const a = wield(as('warrior', { ice: 0, dmg: 50 }), 'aegis'); a.aegis = true; const hp = a.hero.hp; while (a.aegis) G.act(a, { t: 'wait' }); assert.equal(a.hero.hp, hp);
+  const l = wield(as('mage'), 'glow'); skill(l); assert.equal(l.charge, Math.floor(G.skillNeed(l) * 0.4));
+  const c = wield(as('warrior'), 'colossus'); assert.equal(c.hero.mhp, 750); wield(c, 'glass'); assert.equal(c.hero.mhp, 525); assert.equal(c.hero.hp, 525);
+  const b = wield(as('warrior', { x: 9, y: 7 }), 'bomber'); b.props = [barrel(6, 5)]; assert.equal(G.splash(b, 8, 8).length, 25);
+  const k = wield(as('warrior'), 'blades'); G.act(k, { t: 'wait' }); assert.ok(k.foes[0].hp < 400);
+});
+test('every run starts with an altar in the first room, offers three powers it can use, and never repeats one', () => {
+  for (let s = 0; s < 60; s++) {
+    const r = fresh(s), a = r.props.find(p => p.kind === 'altar'); assert.ok(a, `seed ${s}`); const o = G.rollPowers(r, 3); assert.equal(new Set(o).size, 3); for (const id of o) assert.ok(!['fire', 'frost', 'pet'].includes(POWERS[id].needs));
+    r.foes = []; r.props = [a]; const [dx, dy] = G.DIRS.find(([x, y]) => G.open(r, a.x + x, a.y + y)); Object.assign(r.hero, { x: a.x + dx, y: a.y + dy }); G.act(r, { t: 'move', dx: -dx, dy: -dy }); assert.equal(r.queue[0].kind, 'power'); const id = r.queue[0].opts[1]; G.choose(r, 1); assert.ok(G.has(r, id)); assert.ok(!G.rollPowers(r, 99).includes(id));
+  }
+  const boss = as('warrior', { k: 'brood', hp: 1 }); boss.floor = 9; hitRight(boss); assert.ok(boss.props.some(p => p.kind === 'altar')); assert.equal(boss.phase, 'play');
+});
+test('older saves keep loading: runs gain powers, heroes who cleared 12 floors keep their star', () => {
+  const r = fresh(4); delete r.powers; delete r.streak; delete r.streakT; G.upgradeRun(r); G.act(r, { t: 'wait' }); assert.deepEqual(r.powers, []);
+  const p = G.upgradeProfile({ ...G.newProfile(), deep: undefined, heroes: { warrior: 13, mage: 11 } }); assert.deepEqual(p.heroes, { warrior: FLOORS + 1, mage: 11 }); assert.deepEqual(G.upgradeProfile(p).heroes, p.heroes);
 });

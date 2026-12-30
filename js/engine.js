@@ -1,5 +1,5 @@
 // Pure rules: no DOM, no timers. A run is plain JSON, so it can be saved at any moment.
-import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, ITEMS, BAG, UTILITIES, COMPANIONS, STANCES, CLASSES, TRAPS, TWISTS, MARK, MODES, HERO_HP, sanctumCost } from './data.js';
+import { TYPES, TYPE, SHAPES, RARITY, AFFIX, BIOMES, FLOORS, FOES, BOONS, SANCTUM, FLOW, ITEMS, BAG, UTILITIES, COMPANIONS, STANCES, CLASSES, TRAPS, TWISTS, POWERS, STREAK, MARK, MODES, HERO_HP, sanctumCost } from './data.js';
 
 export const W = 17, H = 21;
 export const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -24,7 +24,12 @@ function shuffle(run, arr) {
 }
 
 // ---------- profile (kept between runs) ----------
-export const newProfile = () => ({ v: 1, stones: 0, up: {}, runs: 0, wins: 0, best: 0, tier: 0, kills: 0, friends: [], rescued: 0, heroes: {}, cls: 'warrior' });
+export const newProfile = () => ({ v: 1, stones: 0, up: {}, runs: 0, wins: 0, best: 0, tier: 0, kills: 0, friends: [], rescued: 0, heroes: {}, cls: 'warrior', deep: true });
+// Brings a saved profile up to date.
+export function upgradeProfile(p) {
+  if (!p.deep) { p.deep = true; for (const k in p.heroes || {}) if (p.heroes[k] > 12) p.heroes[k] = FLOORS + 1; } // cleared when there were 12 floors
+  return p;
+}
 export const unlocked = (p, id) => { const u = CLASSES[id].unlock; return !u || Math.max(p[u.stat] || 0, u.stat === 'rescued' ? p.friends?.length || 0 : 0) >= u.n; };
 export const upLevel = (p, id) => p.up[id] || 0;
 export function buyUpgrade(p, id) {
@@ -98,6 +103,7 @@ export function upgradeRun(run) {
   if (!run.lost) { run.lost = []; run.stance = 'attack'; }
   if (!run.mode) { run.mode = 'normal'; run.hero.mhp += 10; run.hero.hp += 10; } // heroes got sturdier
   if (!run.cls) { run.cls = 'warrior'; run.charge = CLASSES.warrior.skill.need; }
+  if (!run.powers) { run.powers = []; run.streak = 0; run.streakT = 0; }
   return run;
 }
 export const startHealth = (p, cls) => HERO_HP + CLASSES[cls].hp + 5 * upLevel(p, 'vigor');
@@ -109,7 +115,7 @@ export function newRun(profile, seed = (Math.random() * 2 ** 31) | 0, tier = 0, 
     gold: 15 * u('purse'), stones: 0, kills: 0, luck: u('fortune'), choices: 3 + u('insight'), phoenix: u('phoenix'),
     base: { might: 0.06 * u('wrath'), steel: 0.08 * u('steel'), fire: 0.08 * u('fire'), frost: 0.08 * u('frost'), storm: 0.08 * u('storm'), kin: 0.1 * u('kin') },
     hero: { x: 0, y: 0, hp, mhp: hp, lvl: 1, xp: 0, guard: u('ward') },
-    boons: {}, slots: Object.fromEntries(TYPES.map(t => [t, plain(t, C.start[t])])),
+    boons: {}, powers: [], streak: 0, streakT: 0, slots: Object.fromEntries(TYPES.map(t => [t, plain(t, C.start[t])])),
     active: 'steel', flow: 0, queue: [], bag: [{ id: 'potion', n: 1 + u('flask') }, { id: 'bandage', n: 1 }, null], pet: null, met: [], lost: [], stance: 'attack',
   };
   for (const t of shuffle(run, ['fire', 'frost', 'storm']).filter(t => !run.slots[t]).slice(0, u('arsenal'))) run.slots[t] = makeWeapon(run, t, 1, 0);
@@ -136,14 +142,17 @@ export const biome = run => BIOMES[Math.floor((run.floor - 1) / 3)];
 export const isBossFloor = run => run.floor % 3 === 0;
 export const xpNeed = lvl => 9 + lvl * 7;
 const boon = (run, id) => run.boons[id] || 0;
+export const has = (run, id) => run.powers.includes(id);
 export const hero = run => CLASSES[run.cls];
-const hpScale = run => (1 + 0.6 * (run.floor - 1)) * (1 + 0.3 * run.tier);
-const dmgScale = run => (1 + 0.44 * (run.floor - 1)) * (1 + 0.22 * run.tier);
+const depth = run => run.floor - 1; // slightly steeper the deeper it gets, because powers and forging add up
+const hpScale = run => (1 + 0.56 * depth(run) + 0.014 * depth(run) ** 2) * (1 + 0.3 * run.tier);
+const dmgScale = run => (1 + 0.42 * depth(run) + 0.014 * depth(run) ** 2) * (1 + 0.22 * run.tier);
 
 export function stats(run) {
   const b = id => boon(run, id), C = hero(run);
   return {
-    might: 1 + run.base.might + 0.12 * b('might') + (C.rage || 0) * (1 - run.hero.hp / run.hero.mhp),
+    might: 1 + run.base.might + 0.12 * b('might') + (C.rage || 0) * (1 - run.hero.hp / run.hero.mhp)
+      + STREAK.dmg * Math.min(STREAK.top, run.streak) + (has(run, 'glass') ? 0.6 : 0) + (has(run, 'midas') ? Math.min(0.5, run.gold / 400) : 0),
     guard: run.hero.guard + (C.guard || 0) + 2 * b('guard'),
     dodge: Math.min(0.5, 0.03 + (C.dodge || 0) + 0.06 * b('dodge')),
     crit: 0.05 + (C.crit || 0) + 0.07 * b('crit'),
@@ -231,13 +240,23 @@ function rooms(run) {
   if (tw === 'garden' || chance(run, 0.35)) put(pick(run, others), 'shrine');
   if (tw === 'vault') for (let i = 0; i < 2; i++) put(pick(run, others), 'stone');
   if (tw === 'kennel' ? true : !run.pet ? run.floor === 1 || chance(run, 0.5) : chance(run, 0.15)) put(pick(run, others), 'cage', { k: pick(run, Object.keys(COMPANIONS).filter(k => k !== run.pet?.k)) });
-  const n = 5 + Math.min(4, Math.floor(run.floor / 3)) + ri(run, 0, 1) + (tw === 'horde' ? 4 : tw === 'garden' ? -2 : 0);
-  for (let i = 0; i < n; i++) {
-    const c = spot(far[i % far.length]);
+  if (tw === 'altar') put(pick(run, others), 'altar');
+  if (run.floor === 1) put(start, 'altar'); // every run begins with a power of its own
+  // packs of small foes around a big one, to jump into, and a few loners
+  const packs = Math.max(1, (run.floor === 1 ? 1 : run.floor < 8 ? 2 : 3) + (tw === 'horde' ? 2 : tw === 'garden' ? -1 : 0));
+  for (let i = 0; i < packs; i++) {
+    const r = far[(i + 1) % far.length], mid = spot(r); if (!mid) continue;
+    const k = pick(run, biome(run).foes), near = r.cells.filter(c => cheb(c, run.hero) > 2 && !propAt(run, c.x, c.y) && free(run, c.x, c.y)).sort((a, b) => manh(a, mid) - manh(b, mid));
+    near.slice(0, 1 + ri(run, 3, run.floor < 4 ? 4 : 5)).forEach((c, j) => spawn(run, j ? k : pick(run, biome(run).foes), c.x, c.y, j ? 0.45 : 1));
+  }
+  const loners = 3 + Math.min(2, Math.floor(run.floor / 5)) + (tw === 'garden' ? -1 : 0);
+  for (let i = 0; i < loners; i++) {
+    const c = spot(far[(i + (i > 0 ? packs : 0)) % far.length]);
     if (c && cheb(c, run.hero) > 2) spawn(run, pick(run, biome(run).foes), c.x, c.y);
   }
-  if (run.foes.length && (run.floor === 2 || tw === 'armory' || tw === 'vault' || chance(run, 0.4))) makeElite(pick(run, run.foes));
-  if (tw === 'vault' && run.foes.some(f => !f.elite)) makeElite(pick(run, run.foes.filter(f => !f.elite)));
+  const grown = () => run.foes.filter(f => !f.elite && !f.small);
+  if (grown().length && (run.floor === 2 || ['armory', 'vault', 'altar'].includes(tw) || chance(run, 0.4))) makeElite(pick(run, grown()));
+  if ((tw === 'vault' || tw === 'altar') && grown().length) makeElite(pick(run, grown()));
   scatter(run, 'barrel', far, tw === 'powder' ? 7 : ri(run, 1, 2)); scatter(run, 'spikes', far, tw === 'thorns' ? 12 : run.floor > 1 ? ri(run, 0, 3) : 0);
 }
 // Lays barrels or spikes in rooms where they never wall anything off.
@@ -263,7 +282,7 @@ function arena(run) {
 }
 function spawn(run, k, x, y, mul = 1) {
   const d = FOES[k], hp = Math.max(1, Math.round(d.hp * hpScale(run) * mul));
-  const f = { id: run.nid++, k, x, y, hp, mhp: hp, dmg: d.dmg * dmgScale(run) * (mul < 1 ? 0.7 : 1), weak: d.weak, res: d.res, burn: 0, burnD: 0, ice: 0, iceCd: 0, awake: false, wind: null, cd: 0 };
+  const f = { id: run.nid++, k, x, y, hp, mhp: hp, dmg: d.dmg * dmgScale(run) * (mul < 1 ? 0.55 : 1), weak: d.weak, res: d.res, burn: 0, burnD: 0, ice: 0, iceCd: 0, awake: false, wind: null, cd: 0 };
   if (mul < 1) f.small = true;
   run.foes.push(f);
   return f;
@@ -349,14 +368,14 @@ export function bestStrike(run, dx, dy) {
   }
   return best;
 }
-// A fully marked foe a few tiles away can be jumped at, unless the way or the landing spot is bad.
+// A marked foe a few tiles away can be jumped at, unless the way or the landing spot is bad.
 function leapAt(run, dx, dy) {
   const h = run.hero;
   for (let i = 1; i <= MARK.leap; i++) {
     const x = h.x + dx * i, y = h.y + dy * i, f = foeAt(run, x, y);
     if (f) {
       const at = { x: x - dx, y: y - dy };
-      if (i === 1 || !f.awake || !(f.mark >= MARK.max) || ['stairs', 'spikes'].includes(propAt(run, at.x, at.y)?.kind)) return null;
+      if (i === 1 || !f.awake || !f.mark || ['stairs', 'spikes'].includes(propAt(run, at.x, at.y)?.kind)) return null;
       return run.foes.some(o => o.wind?.cells.some(c => c[0] === at.x && c[1] === at.y)) ? null : at;
     }
     if (!free(run, x, y)) return null;
@@ -385,7 +404,7 @@ export function kickPlan(run, dx, dy) {
   for (;;) {
     const nx = x + dx, ny = y + dy, foe = foeAt(run, nx, ny);
     if (foe || barrelAt(run, nx, ny)) { x = nx; y = ny; break; }
-    if (!open(run, nx, ny) || isPet(run, nx, ny) || ['chest', 'shrine', 'cage'].includes(propAt(run, nx, ny)?.kind)) break;
+    if (!open(run, nx, ny) || isPet(run, nx, ny) || ['chest', 'shrine', 'cage', 'altar'].includes(propAt(run, nx, ny)?.kind)) break;
     x = nx; y = ny;
   }
   const foes = nearBlast(run, x, y).filter(f => isSeen(run, f.x, f.y));
@@ -409,7 +428,7 @@ function barrelShot(run, dx, dy) {
 }
 function boom(run, x, y, ev) {
   run.props = run.props.filter(p => !(p.kind === 'barrel' && p.x === x && p.y === y));
-  const cells = splash(run, x, y), dmg = TRAPS.barrel * hpScale(run);
+  const cells = splash(run, x, y), dmg = TRAPS.barrel * hpScale(run) * (has(run, 'bomber') ? 1.5 : 1);
   ev.push({ e: 'boom', x, y, cells });
   for (const f of nearBlast(run, x, y)) if (f.hp > 0 && run.phase === 'play') hurt(run, f, Math.max(1, Math.round(dmg * (0.9 + rnd(run) * 0.2))), 'bomb', ev);
   setOff(run, cells, ev);
@@ -441,8 +460,11 @@ function strike(run, { type, foes }, ev) {
   charge(run, 1 + (surge && boon(run, 'overflow') ? Math.ceil(skillNeed(run) / 3) : 0), ev);
   let mul = surge ? FLOW.active : 1;
   if (run.hidden > 0) { mul *= 3 + 0.5 * boon(run, 'cutthroat') * 3; run.hidden = 0; ev.push({ e: 'ambush', x: main.x, y: main.y }); }
+  const kills = run.kills, near = beside(run, main);
   blow(run, type, foes, mul, ev, true);
-  if (surge) {
+  extras(run, type, foes, near, surge, ev);
+  if (run.kills > kills && has(run, 'momentum')) run.free = true;
+  if (surge && run.phase === 'play') {
     for (const t of TYPES) {
       if (t === type || !run.slots[t]) continue;
       // if the target is already down, the rest of the Surge moves on to whoever is closest
@@ -453,6 +475,25 @@ function strike(run, { type, foes }, ev) {
     }
   } else if (surging(run)) ev.push({ e: 'flowfull' });
 }
+// What powers add to a strike.
+function extras(run, type, foes, near, surge, ev) {
+  const main = foes[0], w = run.slots[type], hitAll = (list, mul) => { for (const f of list) if (f.hp > 0 && run.phase === 'play') blow(run, type, [f], mul, ev); };
+  const others = ok => run.foes.filter(f => !foes.includes(f) && f.awake && ok(f));
+  if (has(run, 'twin')) { const f = main.hp > 0 ? main : others(f => cheb(f, main) <= 1)[0]; if (f) { ev.push({ e: 'shade', x: f.x, y: f.y }); hitAll([f], 0.4); } }
+  if (near && has(run, 'whirl')) { const list = others(f => beside(run, f)); if (list.length) { ev.push({ e: 'whirl' }); hitAll(list, 0.4); } }
+  if (!near && has(run, 'split')) hitAll(others(f => cheb(f, main) <= 1), 0.5);
+  if (surge && has(run, 'overload')) { ev.push({ e: 'ring', type, x: run.hero.x, y: run.hero.y, r: 2 }); hitAll(others(f => cheb(f, run.hero) <= 2 && visible(run, f.x, f.y)), 0.7); }
+  if (has(run, 'thunder') && (run.thunder = ((run.thunder || 0) + 1) % 3) === 0) {
+    const n = power(w) * stats(run).might * 0.7;
+    for (const f of shuffle(run, inSight(run, 5)).slice(0, 4)) if (run.phase === 'play') { ev.push({ e: 'arc', x0: f.x + 0.4, y0: f.y - 3, x: f.x, y: f.y }); hurt(run, f, Math.max(1, Math.round(n * matchup(f, 'storm'))), 'storm', ev); }
+  }
+}
+// Landing a leap shakes everyone around, the leapt at foe aside: that one takes the strike.
+function crash(run, type, foes, ev) {
+  const r = has(run, 'quake') ? 2 : 1, h = run.hero;
+  ev.push({ e: 'crash', x: h.x, y: h.y, r });
+  for (const f of inSight(run, r)) if (!foes.includes(f) && f.hp > 0 && run.phase === 'play') blow(run, type, [f], has(run, 'quake') ? 1 : MARK.crash, ev);
+}
 // One weapon landing on some foes, with its damage type's side effect.
 // own: the hero's own strike, which is what places and uses marks.
 function blow(run, type, foes, mul, ev, own = false) {
@@ -461,6 +502,7 @@ function blow(run, type, foes, mul, ev, own = false) {
   const critP = critChance(run, w, st);
   let first = 0;
   for (const f of foes) {
+    if (f.hp <= 0) continue;
     const crit = chance(run, critP), m = matchup(f, type);
     const near = beside(run, f), whole = f.hp === f.mhp, marks = own && near ? f.mark || 0 : 0;
     let d = base * (0.9 + rnd(run) * 0.2) * m * (crit ? 1.8 : 1) * (own ? spacing(run, w, f) : 1);
@@ -474,11 +516,12 @@ function blow(run, type, foes, mul, ev, own = false) {
     }
     if (marks) { f.mark = 0; if (marks >= MARK.max) { ev.push({ e: 'finish', x: f.x, y: f.y }); if (boon(run, 'quick')) run.quick = true; } }
     hurt(run, f, d, type, ev, { crit, weak: m > 1, res: m < 1 });
+    if (f.hp > 0 && own && has(run, 'reaper') && !FOES[f.k].boss && f.hp < f.mhp / 4) hurt(run, f, f.hp, type, ev, { crit: true });
     if (f.hp <= 0 || !own) continue;
     if (marks >= MARK.max) push(run, f, ev);
     if (!near) { f.mark = Math.min(MARK.max, (f.mark || 0) + (run.quick || (whole && run.cls === 'ranger') ? 2 : 1)); run.quick = false; ev.push({ e: 'mark', id: f.id, x: f.x, y: f.y, n: f.mark }); }
   }
-  if (type === 'storm') {
+  if (type === 'storm' && run.phase === 'play') {
     const near = run.foes.filter(f => f.hp > 0 && !foes.includes(f) && cheb(f, main) <= 2 && sees(run, main, f)).sort((a, b) => cheb(a, main) - cheb(b, main)).slice(0, 2);
     for (const f of near) {
       const m = matchup(f, 'storm');
@@ -512,31 +555,57 @@ function kill(run, f, type, ev) {
   run.kills++; charge(run, f.small ? 1 : 2, ev);
   if (run.rage > 0 && boon(run, 'blood')) run.rage++;
   ev.push({ e: 'die', k: f.k, x: f.x, y: f.y, id: f.id, boss: d.boss, small: f.small });
-  let heal = st.feast + (w?.affixes.includes('leech') ? 2 : 0);
+  run.streak++; run.streakT = STREAK.turns + 1; // counted down at the end of this turn too
+  if (run.streak > 1) ev.push({ e: 'streak', n: run.streak, x: f.x, y: f.y });
+  const prize = run.streak % STREAK.every === 0;
+  if (prize) charge(run, STREAK.charge, ev);
+  let heal = st.feast + (w?.affixes.includes('leech') ? 2 : 0) + (prize ? Math.ceil(h.mhp * STREAK.heal) : 0) + (has(run, 'vampire') && run.streak > 1 ? Math.ceil(h.mhp * 0.03) : 0);
   if (heal && h.hp < h.mhp) { h.hp = Math.min(h.mhp, h.hp + heal); ev.push({ e: 'heal', n: heal }); }
   let gold = d.boss ? 30 + run.floor * 4 : f.small ? 1 : ri(run, 2, 4) + Math.floor(run.floor / 2);
   if (f.elite) gold += 10;
+  if (prize) gold += STREAK.gold;
   if (w?.affixes.includes('gilded')) gold += 3;
   if (run.twist === 'horde') gold *= 2;
   addGold(run, gold, ev, f);
   if (d.boss) {
     run.props = run.props.filter(p => p.kind !== 'barrel');
     addStones(run, Math.round(d.stones * (1 + 0.5 * run.tier)), ev, f);
-    for (const o of run.foes) ev.push({ e: 'die', k: o.k, x: o.x, y: o.y, id: o.id });
+    for (const o of run.foes) { o.hp = 0; ev.push({ e: 'die', k: o.k, x: o.x, y: o.y, id: o.id }); }
     run.foes = [];
     if (run.floor === FLOORS) { run.phase = 'won'; ev.push({ e: 'won' }); return; }
-    run.props.push({ kind: 'stairs', x: 8, y: 4 }, { kind: 'chest', x: 7, y: 5, fine: true }, { kind: 'item', id: 'potion', n: 1, x: 9, y: 5 }, { kind: 'item', id: pick(run, UTILITIES), n: 1, x: 9, y: 4 });
+    run.props.push({ kind: 'stairs', x: 8, y: 4 }, { kind: 'chest', x: 7, y: 5, fine: true }, { kind: 'item', id: 'potion', n: 1, x: 9, y: 5 }, { kind: 'item', id: pick(run, UTILITIES), n: 1, x: 9, y: 4 }, { kind: 'altar', x: 7, y: 4 });
   } else if (f.elite) addStones(run, 1 + run.tier, ev, f);
   else if (d.splits && !f.small) {
     let n = 0;
     for (const [dx, dy] of shuffle(run, [[0, 0], ...DIRS])) if (n < 2 && free(run, f.x + dx, f.y + dy)) { const s = spawn(run, f.k, f.x + dx, f.y + dy, 0.4); s.awake = true; s.cd = 1; n++; }
   }
+  if (!d.boss) corpse(run, f, type, ev);
   if (!d.boss && !f.small && !propAt(run, f.x, f.y)) {
     const r = rnd(run), id = r < 0.09 ? 'bandage' : r < 0.13 ? pick(run, UTILITIES) : null;
     if (id) run.props.push({ kind: 'item', id, n: 1, x: f.x, y: f.y });
   }
   h.xp += f.small ? 1 : d.xp * (f.elite ? 2 : 1);
   while (h.xp >= xpNeed(h.lvl)) { h.xp -= xpNeed(h.lvl); h.lvl++; run.queue.push({ kind: 'level', opts: rollBoons(run, run.choices) }); ev.push({ e: 'level' }); }
+}
+// What a dying foe does to the ones beside it.
+function corpse(run, f, type, ev) {
+  const near = run.foes.filter(o => cheb(o, f) <= 1), burst = (has(run, 'blast') ? 0.3 : 0) + (FOES[f.k].pops ? 0.4 : 0);
+  if (has(run, 'wildfire') && (f.burn > 0 || type === 'fire')) for (const o of near) { o.burn = 3; o.burnD = Math.max(o.burnD, f.burnD, 1); ev.push({ e: 'ignite', x: o.x, y: o.y }); }
+  if (has(run, 'shatter') && (f.ice > 0 || type === 'frost') && near.length) {
+    ev.push({ e: 'shatter', x: f.x, y: f.y });
+    for (const o of near) if (run.phase === 'play' && o.hp > 0) { if (o.iceCd <= 0) { o.ice = 1; o.iceCd = FOES[o.k].boss ? 6 : 3; o.wind = null; } hurt(run, o, Math.max(1, Math.round(f.mhp * 0.25)), 'frost', ev); }
+  }
+  if (burst) { ev.push({ e: 'pop', x: f.x, y: f.y }); for (const o of near) if (run.phase === 'play' && o.hp > 0) hurt(run, o, Math.max(1, Math.round(f.mhp * burst)), 'bomb', ev); }
+  if (has(run, 'trail') && chance(run, 0.25) && !propAt(run, f.x, f.y) && free(run, f.x, f.y) && block(run, f, 1).length === 8) run.props.push({ kind: 'barrel', x: f.x, y: f.y }); // never in a doorway
+}
+export function rollPowers(run, n) {
+  const ids = Object.keys(POWERS).filter(id => !has(run, id) && !(POWERS[id].needs === 'pet' ? !run.pet : POWERS[id].needs && !run.slots[POWERS[id].needs]));
+  return shuffle(run, ids).slice(0, n);
+}
+export function addPower(run, id) {
+  const h = run.hero; run.powers.push(id);
+  if (id === 'colossus') { const n = Math.round(h.mhp * 0.5); h.mhp += n; h.hp += n; }
+  if (id === 'glass') { h.mhp = Math.round(h.mhp * 0.7); h.hp = Math.min(h.hp, h.mhp); }
 }
 function addGold(run, n, ev, at) { n = Math.round(n * stats(run).greed); run.gold += n; ev.push({ e: 'gold', n, x: at.x, y: at.y }); }
 function addStones(run, n, ev, at) { run.stones += n; ev.push({ e: 'stone', n, x: at.x, y: at.y }); }
@@ -567,10 +636,20 @@ export function skillFoes(run) {
   const id = hero(run).skill.id;
   return id === 'slam' ? inSight(run, 1) : id === 'volley' ? inSight(run, 5) : id === 'nova' ? inSight(run, novaReach(run)) : null;
 }
-export const canSkill = run => run.phase === 'play' && !run.queue.length && skillReady(run) && skillFoes(run)?.length !== 0;
+export const canSkill = run => run.phase === 'play' && !run.queue.length && skillReady(run) && (skillFoes(run)?.length !== 0 || (has(run, 'gravity') && inSight(run, 5).length > 0));
+function drag(run, ev) { // the closest come first, so they make room for nobody but themselves
+  const d = distances(run, run.hero, true);
+  ev.push({ e: 'drag', x: run.hero.x, y: run.hero.y });
+  for (const f of inSight(run, 5).sort((a, b) => d[I(a.x, a.y)] - d[I(b.x, b.y)])) if (!FOES[f.k].boss) for (let i = 0; i < 4; i++) {
+    const c = block(run, f, 1).map(([x, y]) => ({ x, y })).filter(c => free(run, c.x, c.y) && cheb(c, run.hero) < cheb(f, run.hero)).sort((a, b) => manh(a, run.hero) - manh(b, run.hero))[0];
+    if (!c) break; f.x = c.x; f.y = c.y; f.wind = null;
+  }
+}
 function useSkill(run, ev) { // returns whether it took the turn
-  const id = hero(run).skill.id, foes = skillFoes(run) || [], h = run.hero;
-  run.charge = 0; run.using = true;
+  const id = hero(run).skill.id, h = run.hero;
+  run.charge = has(run, 'glow') ? Math.floor(skillNeed(run) * 0.4) : 0; run.using = true;
+  if (has(run, 'gravity')) drag(run, ev);
+  const foes = skillFoes(run) || [];
   ev.push({ e: 'skill', id, x: h.x, y: h.y, r: id === 'nova' ? novaReach(run) : 1 });
   const alive = () => foes.filter(f => f.hp > 0 && run.foes.includes(f));
   const pickFor = (f, types) => types.filter(t => run.slots[t]).sort((a, b) => power(run.slots[b]) * matchup(f, b) - power(run.slots[a]) * matchup(f, a))[0];
@@ -680,6 +759,7 @@ function hitHero(run, dmg, from, ev) {
   const h = run.hero, st = stats(run);
   if (h.hp <= 0) return;
   if (run.block > 0) { ev.push({ e: 'block', id: from.id }); return; }
+  if (run.aegis) { run.aegis = false; run.aegisT = 0; ev.push({ e: 'block', id: from.id }); return; }
   if (chance(run, st.dodge)) { ev.push({ e: 'dodge' }); return; }
   const d = Math.max(1, Math.round(dmg * MODES[run.mode || 'normal'].hurt * (0.9 + rnd(run) * 0.2) * (14 / (14 + st.guard))));
   h.hp -= d;
@@ -688,6 +768,7 @@ function hitHero(run, dmg, from, ev) {
     if (run.phoenix > 0) { run.phoenix--; h.hp = Math.ceil(h.mhp / 2); ev.push({ e: 'phoenix' }); }
     else { h.hp = 0; run.phase = 'dead'; run.killer = FOES[from.k].name; ev.push({ e: 'dead' }); }
   }
+  if (has(run, 'rime') && cheb(from, h) === 1 && from.iceCd <= 0 && chance(run, 0.6)) { from.ice = 1; from.iceCd = FOES[from.k].boss ? 6 : 3; from.wind = null; ev.push({ e: 'freeze', x: from.x, y: from.y }); }
   if (boon(run, 'spikes') && run.phase === 'play' && cheb(from, h) === 1 && from.hp > 0) hurt(run, from, Math.max(1, Math.round(2.5 * boon(run, 'spikes') * hpScale(run))), 'steel', ev, { pet: true });
 }
 const step = (run, f, x, y) => { if (free(run, x, y)) { f.x = x; f.y = y; return true; } return false; };
@@ -785,14 +866,17 @@ function endTurn(run, ev) {
   run.turn++;
   for (const f of [...run.foes]) if (f.burn > 0 && f.hp > 0) { f.burn--; hurt(run, f, Math.max(1, f.burnD), 'fire', ev, { tick: true }); if (!f.burn) f.burnD = 0; }
   for (const f of [...run.foes]) if (f.acid > 0 && f.hp > 0) { hurt(run, f, f.acidD, 'acid', ev, { tick: true }); f.acid--; }
+  if (has(run, 'blades')) { const n = Math.max(1, Math.round(power(run.slots[run.active] || Object.values(run.slots).find(Boolean)) * stats(run).might * 0.35)); for (const f of run.foes.filter(f => beside(run, f))) if (run.phase === 'play') hurt(run, f, n, 'steel', ev, { pet: true, tick: true }); }
+  if (has(run, 'aegis') && !run.aegis && (run.aegisT = (run.aegisT || 0) + 1) >= 8) { run.aegis = true; ev.push({ e: 'aegis' }); }
   if (run.phase === 'play') petTurn(run, ev);
   if (run.phase === 'play') {
     const dist = distances(run, run.hero);
-    if (run.howl > 0 && livePet(run) && run.phase === 'play') petTurn(run, ev);
+    for (const more of [run.howl > 0, has(run, 'legion')]) if (more && livePet(run) && run.phase === 'play') petTurn(run, ev);
     ev.push({ e: 'foes' });
     for (const f of [...run.foes].sort((a, b) => dist[I(a.x, a.y)] - dist[I(b.x, b.y)])) if (run.foes.includes(f) && run.hero.hp > 0) foeTurn(run, f, dist, ev);
   }
-  for (const k of ['block', 'hidden', 'howl']) if (run[k] > 0) run[k]--;
+  for (const k of ['block', 'hidden', 'howl', 'streakT']) if (run[k] > 0) run[k]--;
+  if (!run.streakT) run.streak = 0;
   look(run);
 }
 // ---------- the bag ----------
@@ -806,9 +890,9 @@ function stow(run, id, n) { // returns what did not fit
   return n;
 }
 export const healFor = (run, id) => Math.round(ITEMS[id].heal * (1 + 0.3 * boon(run, 'flask')));
-export const splash = (run, x, y) => {
+export const splash = (run, x, y, r = has(run, 'bomber') ? 2 : 1) => {
   const out = [];
-  for (let j = y - 1; j <= y + 1; j++) for (let i = x - 1; i <= x + 1; i++) if (open(run, i, j)) out.push([i, j]);
+  for (let j = y - r; j <= y + r; j++) for (let i = x - r; i <= x + r; i++) if (open(run, i, j)) out.push([i, j]);
   return out;
 };
 export const canAim = (run, id, x, y) => cheb(run.hero, { x, y }) <= BAG.range && open(run, x, y) && visible(run, x, y) && (id !== 'blink' || free(run, x, y));
@@ -820,7 +904,7 @@ export function bestAim(run, id) {
     if (!canAim(run, id, x, y)) continue;
     let v = 0;
     if (id === 'blink') v = 1 + (foes.length ? Math.min(...foes.map(f => manh(f, { x, y }))) * 3 : 0) + manh(h, { x, y }) * 0.1 - (hot(x, y) ? 50 : 0);
-    else for (const f of foes) if (cheb(f, { x, y }) <= 1) v += 1 + (FOES[f.k].boss || f.elite ? 1 : 0) + (f.x === x && f.y === y ? 0.5 : 0) - (id === 'acid' && f.acid ? 0.9 : 0);
+    else for (const f of foes) if (cheb(f, { x, y }) <= (has(run, 'bomber') ? 2 : 1)) v += 1 + (FOES[f.k].boss || f.elite ? 1 : 0) + (f.x === x && f.y === y ? 0.5 : 0) - (id === 'acid' && f.acid ? 0.9 : 0);
     if (v > top) { top = v; best = { x, y }; }
   }
   return best;
@@ -839,7 +923,7 @@ function useItem(run, i, x, y, ev) {
     for (const f of run.foes) if (cheb(f, h) <= d.reach && visible(run, f.x, f.y)) { f.stun = FOES[f.k].boss ? 1 : 2; f.wind = null; f.awake = true; }
   }
   if (id === 'bomb' || id === 'acid') {
-    const cells = splash(run, x, y), dmg = Math.round(d.dmg * hpScale(run));
+    const cells = splash(run, x, y), dmg = Math.round(d.dmg * hpScale(run) * (id === 'bomb' && has(run, 'bomber') ? 1.5 : 1));
     ev.push({ e: 'throw', id, x, y, cells });
     for (const f of run.foes.filter(f => cells.some(c => c[0] === f.x && c[1] === f.y))) {
       if (id === 'acid') { f.acid = d.turns; f.acidD = Math.max(1, dmg); f.awake = true; }
@@ -868,6 +952,7 @@ function pickUp(run, ev) {
     run.queue.push({ kind: 'loot', weapon: makeWeapon(run, type, run.floor + (p.fine ? 1 : 0), run.luck + (p.fine ? 5 : 0), wand) });
   }
   if (p.kind === 'cage') { gone(); ev.push({ e: 'shrine' }); if (!run.met.includes(p.k)) run.met.push(p.k); run.lost = run.lost.filter(k => k !== p.k); run.queue.push({ kind: 'friend', k: p.k, x: p.x, y: p.y }); }
+  if (p.kind === 'altar') { gone(); ev.push({ e: 'altar' }); const opts = rollPowers(run, 3); if (opts.length) run.queue.push({ kind: 'power', opts }); else addGold(run, 50, ev, p); }
   if (p.kind === 'stone') { gone(); addStones(run, 1, ev, p); }
   if (p.kind === 'shrine') { gone(); ev.push({ e: 'shrine' }); run.queue.push({ kind: 'level', shrine: true, opts: rollBoons(run, 2) }); }
   if (p.kind === 'stairs') { ev.push({ e: 'stairs' }); enterCamp(run, ev); }
@@ -899,7 +984,10 @@ export function act(run, a) {
     const jump = a.walk ? null : plan(run, a.dx, a.dy);
     if (jump?.leap) {
       ev.push({ e: 'leap', x0: h.x, y0: h.y, ...jump.leap }); Object.assign(h, jump.leap);
-      strike(run, jump, ev); if (run.phase === 'play') pickUp(run, ev);
+      const kills = run.kills, foes = [...jump.foes];
+      strike(run, jump, ev); if (run.phase === 'play') crash(run, jump.type, foes, ev);
+      if (run.phase === 'play') pickUp(run, ev);
+      if (run.phase === 'play' && run.kills > kills && has(run, 'chain') && !(run.rage > 0)) { ev.push({ e: 'free', text: 'Again!' }); look(run); ready(run); return ev; }
       return after();
     }
     if (jump?.kick) { kick(run, a.dx, a.dy, jump.kick, ev); return after(); }
@@ -912,6 +1000,7 @@ export function act(run, a) {
     h.x = x; h.y = y; ev.push({ e: 'step' });
     if (spikesAt(run, x, y)) { const n = Math.min(h.hp - 1, Math.max(1, Math.round(h.mhp * TRAPS.prick))); h.hp -= n; ev.push({ e: 'spiked', x, y }, { e: 'ouch', n }); } // painful, never deadly
     pickUp(run, ev);
+    if (run.free && run.phase === 'play') { run.free = false; ev.push({ e: 'free' }); look(run); ready(run); return ev; } // Momentum
     if (run.phase === 'play') { endTurn(run, ev); ready(run); }
   }
   return ev;
@@ -929,6 +1018,7 @@ export function applyBoon(run, id) {
 export function choose(run, i) { // answers the first item in the queue
   const q = run.queue[0]; if (!q) return;
   if (q.kind === 'level') { if (!q.opts[i]) return; applyBoon(run, q.opts[i]); }
+  if (q.kind === 'power') { if (!q.opts[i]) return; addPower(run, q.opts[i]); }
   if (q.kind === 'loot') {
     const old = run.slots[q.weapon.type];
     if (i === 0) { run.slots[q.weapon.type] = q.weapon; if (old) run.gold += salvage(old); }

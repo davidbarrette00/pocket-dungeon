@@ -51,18 +51,26 @@ export const AFFIX = {
   duelling: { name: 'Duelling', desc: 'Marks add 25% more to its strikes', range: false },
 };
 
-// Shoot first, then close in. A hit from 2 or more tiles away marks a foe, and the next strike on it
-// from right beside it uses the marks up. bonus: extra damage per mark, leap: how far off a fully
-// marked foe may be to jump at it, push: tiles it is knocked back, close: power of far-reaching weapons up close
-export const MARK = { max: 2, bonus: 0.5, leap: 3, push: 2, far: 3, close: 0.75 };
+// Shoot first, then close in. A hit from 2 or more tiles away marks a foe, and a marked foe can be leapt at.
+// Landing hits everyone around. The next strike on a marked foe
+// from right beside it uses the marks up. bonus: extra damage per mark, leap: how far off a
+// marked foe may be to jump at it, crash: what the landing does to the others around, push: tiles it is knocked back, close: power of far-reaching weapons up close
+export const MARK = { max: 2, bonus: 0.5, leap: 3, crash: 0.5, push: 2, far: 3, close: 0.75 };
+// Kills in quick succession. turns: how long a streak waits for the next kill, dmg: extra damage per kill up to `top` kills,
+// every: kills between rewards (heal: share of max health, charge for the skill, gold)
+export const STREAK = { turns: 3, dmg: 0.05, top: 10, every: 3, heal: 0.06, charge: 3, gold: 4 };
 
 export const BIOMES = [
   { name: 'The Bone Cellar', foes: ['rat', 'bat', 'skeleton', 'slime'], boss: 'king',
     floor: '#4b3444', floor2: '#523a4b', wall: '#93697a', top: '#6d4a5d', edge: '#b98a92', deep: '#1c1220' },
   { name: 'The Drowned Halls', foes: ['crab', 'toad', 'drowned', 'slime'], boss: 'maw',
     floor: '#1f4a50', floor2: '#23535a', wall: '#4f9791', top: '#2f6c6d', edge: '#8bd0bd', deep: '#0b2227' },
+  { name: 'The Fungal Deep', foes: ['spider', 'shroom', 'beetle', 'moth'], boss: 'brood',
+    floor: '#2f3a2c', floor2: '#354231', wall: '#7f9a4f', top: '#4d6339', edge: '#c3d67c', deep: '#141a17' },
   { name: 'The Rust Foundry', foes: ['imp', 'golem', 'hound', 'bat'], boss: 'titan',
     floor: '#5a2a22', floor2: '#642f25', wall: '#b45f3c', top: '#7f3d2b', edge: '#eaa066', deep: '#240d0c' },
+  { name: 'The Star Vault', foes: ['sentry', 'mote', 'duelist', 'beetle'], boss: 'astronomer',
+    floor: '#2b2f58', floor2: '#313664', wall: '#c39a4a', top: '#6b5a52', edge: '#f2d48a', deep: '#11122a' },
   { name: 'The Pale Hollow', foes: ['wisp', 'knight', 'eye', 'hound'], boss: 'hollow',
     floor: '#a59c9e', floor2: '#afa6a7', wall: '#efe6dc', top: '#cbbfbb', edge: '#ffffff', deep: '#4a4350' },
 ];
@@ -91,9 +99,18 @@ export const FOES = {
   wisp: { name: 'Pale Wisp', hp: 10, dmg: 3, xp: 4, weak: 'fire', res: 'steel', ai: 'flit' },
   knight: { name: 'Hollow Knight', hp: 19, dmg: 4.6, xp: 5, weak: 'frost', res: 'storm', ai: 'slam' },
   eye: { name: 'Watcher', hp: 12, dmg: 3.6, xp: 4, weak: 'steel', res: 'frost', ai: 'shoot' },
+  spider: { name: 'Cave Spider', hp: 9, dmg: 2.8, xp: 3, weak: 'fire', res: null, ai: 'flit' },
+  shroom: { name: 'Puffcap', hp: 13, dmg: 3.8, xp: 3, weak: 'steel', res: 'storm', ai: 'slam', pops: true },
+  beetle: { name: 'Horned Beetle', hp: 16, dmg: 3.4, xp: 4, weak: 'storm', res: 'steel', ai: 'charge' },
+  moth: { name: 'Dusk Moth', hp: 9, dmg: 3, xp: 3, weak: 'frost', res: 'fire', ai: 'shoot' },
+  sentry: { name: 'Brass Sentry', hp: 16, dmg: 3.6, xp: 4, weak: 'storm', res: 'fire', ai: 'shoot' },
+  mote: { name: 'Star Mote', hp: 9, dmg: 3, xp: 3, weak: 'frost', res: 'storm', ai: 'flit' },
+  duelist: { name: 'Gilded Duelist', hp: 15, dmg: 3.8, xp: 4, weak: 'fire', res: 'frost', ai: 'walk' },
   king: { name: 'The Bone King', hp: 62, dmg: 4, xp: 12, weak: 'fire', res: 'frost', boss: true, moves: ['cross', 'summon', 'lane'], minion: 'skeleton', stones: 2 },
   maw: { name: 'Tidemaw', hp: 66, dmg: 3.8, xp: 14, weak: 'storm', res: 'frost', boss: true, moves: ['lane', 'rain', 'block'], stones: 3 },
+  brood: { name: 'The Broodmother', hp: 74, dmg: 4, xp: 15, weak: 'fire', res: 'storm', boss: true, moves: ['summon', 'rain', 'cross', 'block'], minion: 'spider', stones: 4 },
   titan: { name: 'The Forge Titan', hp: 84, dmg: 4.2, xp: 16, weak: 'frost', res: 'fire', boss: true, moves: ['block', 'cross', 'rain', 'summon'], minion: 'imp', stones: 5 },
+  astronomer: { name: 'The Astronomer', hp: 90, dmg: 4.2, xp: 18, weak: 'steel', res: 'storm', boss: true, moves: ['cross', 'lane', 'rain', 'summon'], minion: 'mote', stones: 7 },
   hollow: { name: 'The Hollow', hp: 96, dmg: 4.2, xp: 20, weak: 'steel', res: 'fire', boss: true, shifts: true, moves: ['lane', 'rain', 'block', 'cross', 'summon'], minion: 'wisp', stones: 10 },
 };
 
@@ -139,7 +156,37 @@ export const TWISTS = {
   garden: { name: 'Old garden', icon: 'shrine', desc: 'A shrine and fewer foes' },
   vault: { name: 'Moon vault', icon: 'stone', desc: 'Two moonstones, two elites' },
   kennel: { name: 'Kennels', icon: 'cage', desc: 'A companion to free' },
+  altar: { name: 'Lost altar', icon: 'altar', desc: 'A power to claim, two elites' },
   dark: { name: 'Pitch dark', icon: 'eye', desc: 'Short sight, two chests' },
+};
+
+// Powers: big abilities, one of each per run, claimed at altars: on the first floor, after every boss and on some paths.
+// needs: a damage type you must carry, or a companion
+export const POWERS = {
+  quake: { name: 'Meteor Leap', icon: 'meteor', desc: 'Your leaps crash down 2 tiles around you for full damage' },
+  chain: { name: 'Chain Leap', icon: 'boot', desc: 'A leap that kills takes no time, so you can act again at once' },
+  blast: { name: 'Corpse Blast', icon: 'skull', desc: 'Foes you kill burst and hurt everyone beside them' },
+  wildfire: { name: 'Wildfire', icon: 'rage', desc: 'Burning foes that die set everyone beside them alight', needs: 'fire' },
+  shatter: { name: 'Shatter', icon: 'shard', desc: 'Frozen foes that die burst into ice and freeze everyone beside them', needs: 'frost' },
+  thunder: { name: 'Thunderhead', icon: 'cloud', desc: 'Every third strike calls lightning on four foes in sight' },
+  blades: { name: 'Ghost Blades', icon: 'blades', desc: 'Two blades circle you and cut everyone beside you each turn' },
+  gravity: { name: 'Gravity Well', icon: 'spiral', desc: 'Your skill first drags every foe in sight towards you' },
+  glow: { name: 'Afterglow', icon: 'star', desc: 'Your skill keeps 40% of its charge when you use it' },
+  reaper: { name: 'Executioner', icon: 'scythe', desc: 'Your strikes finish any foe left below a quarter of its health' },
+  momentum: { name: 'Momentum', icon: 'wing', desc: 'After a kill, your next step takes no time' },
+  twin: { name: 'Shadow Twin', icon: 'mask', desc: 'A shadow repeats each of your strikes for 40% damage' },
+  colossus: { name: 'Colossus', icon: 'heart', desc: '+50% max health' },
+  glass: { name: 'Glass Edge', icon: 'shard', desc: '+60% damage, but 30% less max health' },
+  vampire: { name: 'Blood Pact', icon: 'drop', desc: 'Every kill in a streak after the first heals you' },
+  midas: { name: 'Midas Touch', icon: 'gold', desc: '+1% damage for every 4 gold you carry, up to 50%' },
+  bomber: { name: 'Bombardier', icon: 'bomb', desc: 'Bombs and barrels blast 5 by 5 tiles for 50% more damage' },
+  trail: { name: 'Powder Trail', icon: 'barrel', desc: 'One kill in four leaves a barrel behind' },
+  aegis: { name: 'Aegis', icon: 'shield', desc: 'Every 8 turns a shield appears that blocks one hit' },
+  rime: { name: 'Rime Armor', icon: 'flake', desc: 'Foes that hit you up close may freeze' },
+  split: { name: 'Split Shot', icon: 'arrows', desc: 'Your shots also hit everyone beside the target for half damage' },
+  whirl: { name: 'Whirling Steel', icon: 'whirl', desc: 'Your close strikes also hit everyone around you for 40% damage' },
+  overload: { name: 'Overload', icon: 'nova', desc: 'A Surge also hits every foe within 2 tiles' },
+  legion: { name: 'Pack Fury', icon: 'paw', desc: 'Your companion acts twice each turn', needs: 'pet' },
 };
 
 // Heroes. hp is added to HERO_HP, start is the weapon shape per slot, need: strikes and kills to charge the skill
@@ -154,7 +201,7 @@ export const CLASSES = {
     skill: { id: 'vanish', name: 'Vanish', icon: 'mask', need: 14, desc: 'Foes lose sight of you for 3 turns. Your first strike from hiding deals triple damage' } },
   tamer: { name: 'Beastmaster', sprite: 'tamer', color: '#e8d2ae', hp: 0, kin: 0.3, start: { steel: 'spear' }, perk: 'Starts with a companion. Companions have 30% more health and damage', unlock: { stat: 'rescued', n: 2, text: 'Rescue 2 companions' },
     skill: { id: 'howl', name: 'Howl', icon: 'paw', need: 12, desc: 'Your companion regains half its health and acts twice for 4 turns. Foes nearby lose a turn' } },
-  berserker: { name: 'Berserker', sprite: 'berserker', color: '#ff9a4d', hp: -6, start: { steel: 'axe' }, rage: 0.4, perk: 'Up to +40% damage as your health drops', unlock: { stat: 'best', n: 7, text: 'Reach floor 7' },
+  berserker: { name: 'Berserker', sprite: 'berserker', color: '#ff9a4d', hp: -6, start: { steel: 'axe' }, rage: 0.3, perk: 'Up to +30% damage as your health drops', unlock: { stat: 'best', n: 7, text: 'Reach floor 7' },
     skill: { id: 'rampage', name: 'Rampage', icon: 'rage', need: 20, desc: 'Your next 3 strikes take no time at all, so foes cannot answer' } },
 };
 

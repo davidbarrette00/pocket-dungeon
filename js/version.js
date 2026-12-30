@@ -1,5 +1,5 @@
 // Raise RELEASE with every push that goes live, and say in NEWS what a player will notice.
-export const RELEASE = 9;
+export const RELEASE = 10;
 // [release, icon, text]: shown once after an update, only what is new since the last one played
 export const NEWS = [
   [3, 'sword', 'The hero now strikes with the best weapon for each foe. There is no need to switch by hand.'],
@@ -14,4 +14,8 @@ export const NEWS = [
   [9, 'barrel', 'Barrels. Swipe into one to kick it, and it rolls until it hits something and blows up. A wand or javelin can set it off from afar. It never hurts you.'],
   [9, 'spikes', 'Spikes. Knock foes onto them, or let a hound charge across.'],
   [9, 'chest', 'Choose your path. At camp you pick what the next floor holds, from a moon vault to a pitch dark hall.'],
+  [10, 'altar', 'Powers. Every run starts with one of 24 big abilities, such as Corpse Blast, Chain Leap or Gravity Well. Each boss guards another.'],
+  [10, 'meteor', 'One mark is enough to leap at a foe now, and landing hurts everyone around. Foes come in packs, so jump right in.'],
+  [10, 'skull', 'Kill streaks. Quick kills raise your damage, and every third one heals you and charges your skill.'],
+  [10, 'shroom', '18 floors instead of 12. Two new places, seven new foes and two new bosses.'],
 ];

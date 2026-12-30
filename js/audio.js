@@ -21,6 +21,9 @@ const S = {
   surge: () => { [262, 392, 523, 784].forEach((f, i) => tone(f, f * 1.5, 0.22, 'sawtooth', 0.035, i * 0.05)); tone(90, 35, 0.4, 'triangle', 0.14); },
   bomb: () => { tone(200, 30, 0.45, 'sawtooth', 0.11); tone(70, 25, 0.5, 'triangle', 0.18); },
   kick: () => { tone(150, 70, 0.12, 'square', 0.08); [110, 95, 82].forEach((f, i) => tone(f, f * 0.8, 0.07, 'triangle', 0.12, 0.06 + i * 0.06)); },
+  crash: () => { tone(180, 40, 0.3, 'square', 0.1); tone(75, 28, 0.38, 'triangle', 0.18); },
+  pop: () => { tone(420, 90, 0.12, 'square', 0.06); tone(160, 60, 0.16, 'triangle', 0.1); },
+  streak: n => { const f = 440 * 2 ** (Math.min(14, n) / 12); tone(f, f, 0.09, 'square', 0.04); tone(f * 1.5, f * 1.5, 0.12, 'triangle', 0.06, 0.05); },
   acid: () => { tone(500, 1400, 0.25, 'sawtooth', 0.025); tone(900, 200, 0.35, 'triangle', 0.05, 0.05); },
   smoke: () => tone(320, 90, 0.4, 'triangle', 0.09),
   blink: () => { tone(400, 1800, 0.16, 'triangle', 0.08); tone(1800, 600, 0.14, 'triangle', 0.05, 0.1); },
@@ -46,4 +49,4 @@ const S = {
   dead: () => [330, 262, 196, 130].forEach((f, i) => tone(f, f * 0.94, 0.32, 'triangle', 0.1, i * 0.18)),
   tap: () => tone(500, 420, 0.04, 'triangle', 0.05),
 };
-export function play(n) { if (on && ctx && ctx.state === 'running' && S[n]) try { S[n](); } catch { /* ignore */ } }
+export function play(n, v) { if (on && ctx && ctx.state === 'running' && S[n]) try { S[n](v); } catch { /* ignore */ } }
